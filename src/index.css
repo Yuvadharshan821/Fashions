@@ -109,3 +109,40 @@ code {
   padding: 4px 8px;
   background: var(--code-bg);
 }
+.navbar-mobile-toggle {
+  display: none !important;
+}
+
+.navbar-mobile-categories {
+  display: none;
+}
+
+@media (max-width: 1200px) {
+  .navbar-category-links {
+    gap: 10px !important;
+  }
+
+  .navbar-category-links a {
+    font-size: 11px !important;
+  }
+}
+
+@media (max-width: 1024px) {
+  .navbar-category-links {
+    display: none !important;
+  }
+
+  .navbar-mobile-toggle {
+    display: flex !important;
+  }
+
+  .navbar-mobile-categories {
+    display: block;
+  }
+}
+
+@media (max-width: 768px) {
+  .navbar-search {
+    display: none;
+  }
+}

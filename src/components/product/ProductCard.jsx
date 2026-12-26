@@ -166,7 +166,7 @@ const ProductCard = ({ product }) => {
         {/* Price Display */}
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginTop: 'auto', paddingTop: '6px' }}>
           <span style={{ fontSize: '16px', fontWeight: '800', color: 'var(--text-main)' }}>
-            ₹{product.finalPrice || product.price}
+           ₹{Number(product.finalPrice ?? product.price ?? 0).toLocaleString('en-IN')}
           </span>
           {product.discount > 0 && (
             <span style={{ fontSize: '12px', color: 'var(--text-muted)', textDecoration: 'line-through' }}>
@@ -177,7 +177,12 @@ const ProductCard = ({ product }) => {
 
         {/* Add to Bag Button */}
         <button
-          onClick={() => addToCart(product, 1, product.sizes?.[0] || 'M', product.colors?.[0] || 'Standard')}
+          onClick={() => addToCart(
+  product,
+  product.sizes?.[0] || 'M',
+  product.colors?.[0] || 'Standard',
+  1
+)}
           className="btn-primary"
           style={{ width: '100%', marginTop: '10px', padding: '10px', fontSize: '12px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}
         >

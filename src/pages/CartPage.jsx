@@ -4,6 +4,7 @@ import { useCart } from '../context/CartContext';
 import { useAuth } from '../context/AuthContext';
 import Breadcrumbs from '../components/common/Breadcrumbs';
 import { COUPONS } from '../utils/seedData';
+
 import {
   FaShoppingBag,
   FaTrash,
@@ -17,20 +18,32 @@ import {
   FaLock
 } from 'react-icons/fa';
 
+import './CartPage.css';
+
+const formatPrice = (value) => {
+  const amount = Number(value);
+
+  return `₹${(
+    Number.isFinite(amount) ? amount : 0
+  ).toLocaleString('en-IN')}`;
+};
+
 const CartPage = () => {
   const navigate = useNavigate();
+
   const { currentUser, openAuthModal } = useAuth();
+
   const {
     cartItems,
     savedForLater,
     appliedCoupon,
     totalMRP,
-    totalFinalPrice,
     discountOnMRP,
     couponDiscount,
     gstAmount,
     shippingCharge,
     grandTotal,
+    totalItemsCount,
     removeFromCart,
     updateQuantity,
     moveToSaveForLater,
@@ -40,285 +53,419 @@ const CartPage = () => {
   } = useCart();
 
   const [couponInput, setCouponInput] = useState('');
+  const [couponError, setCouponError] = useState('');
 
   const handleApplyCoupon = (e) => {
     e.preventDefault();
-    const found = COUPONS.find(c => c.code.toUpperCase() === couponInput.trim().toUpperCase());
-    if (found) {
-      applyCouponCode(found);
+
+    const found = COUPONS.find(
+      (coupon) =>
+        coupon.code.toUpperCase() ===
+        couponInput.trim().toUpperCase()
+    );
+
+    if (!found) {
+      setCouponError('Invalid coupon code.');
+      return;
+    }
+
+    const success = applyCouponCode(found);
+
+    if (success) {
       setCouponInput('');
+      setCouponError('');
     } else {
-      alert("Invalid coupon code. Try MYNTRA20 or WELCOME100.");
+      setCouponError('Minimum order value not reached.');
     }
   };
 
-  // Unauthenticated Guest View
+  // Guest View
   if (!currentUser) {
     return (
-      <div className="container" style={{ padding: '80px 20px', textAlign: 'center', maxWidth: '500px', margin: '40px auto' }}>
-        <div style={{ width: '80px', height: '80px', borderRadius: '50%', backgroundColor: 'var(--primary-light)', color: 'var(--primary)', display: 'inline-flex', alignItems: 'center', justifyContent: 'center', fontSize: '36px', marginBottom: '20px' }}>
+      <div className="container cart-empty">
+        <div className="cart-empty-icon">
           <FaLock />
         </div>
-        <h2 style={{ fontSize: '22px', fontWeight: '800', marginBottom: '10px' }}>PLEASE LOG IN TO VIEW YOUR BAG</h2>
-        <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginBottom: '28px', lineHeight: 1.6 }}>
-          Login to sync your saved items, view your shopping bag, and enjoy quick & secure checkout.
+
+        <h2>PLEASE LOG IN TO VIEW YOUR BAG</h2>
+
+        <p>
+          Login to sync your saved items, view your
+          shopping bag, and enjoy quick checkout.
         </p>
-        <button onClick={openAuthModal} className="btn-primary" style={{ padding: '14px 36px', fontSize: '14px', width: '100%' }}>
+
+        <button
+          onClick={openAuthModal}
+          className="btn-primary"
+        >
           LOG IN / SIGN UP
         </button>
       </div>
     );
   }
 
-  // Empty Cart View
-  if (cartItems.length === 0 && savedForLater.length === 0) {
+  // Empty Bag View
+  if (
+    cartItems.length === 0 &&
+    savedForLater.length === 0
+  ) {
     return (
-      <div className="container" style={{ padding: '80px 20px', textAlign: 'center' }}>
-        <div style={{ fontSize: '64px', marginBottom: '16px' }}>🛍️</div>
-        <h2 style={{ fontSize: '24px', fontWeight: '800', marginBottom: '8px' }}>Hey, your bag is empty!</h2>
-        <p style={{ color: 'var(--text-muted)', fontSize: '14px', marginBottom: '24px' }}>
-          There is nothing in your bag. Let's add some fashion items!
+      <div className="container cart-empty">
+        <div className="cart-empty-icon">
+          <FaShoppingBag />
+        </div>
+
+        <h2>Hey, your bag is empty!</h2>
+
+        <p>
+          There is nothing in your bag.
+          Let's add some fashion items!
         </p>
-        <Link to="/category/men" className="btn-primary" style={{ padding: '14px 32px' }}>
-          EXPLORE CATALOG & ADD ITEMS
+
+        <Link to="/category/men" className="btn-primary">
+          EXPLORE CATALOG
         </Link>
       </div>
     );
   }
 
   return (
-    <div className="container" style={{ paddingBottom: '60px' }}>
+    <div className="container cart-page">
       <Breadcrumbs />
 
-      <h1 style={{ fontSize: '24px', fontWeight: '800', margin: '20px 0' }}>
-        SHOPPING BAG <span style={{ fontSize: '14px', color: 'var(--text-muted)', fontWeight: '500' }}>({cartItems.length} items)</span>
+      <h1 className="cart-heading">
+        SHOPPING BAG
+        <span>({totalItemsCount} items)</span>
       </h1>
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 2fr) minmax(0, 1fr)', gap: '30px' }}>
-        
-        {/* Left Column: Cart Items List */}
-        <div>
-          {/* Deliver To Pincode Banner */}
-          <div style={{ border: '1px solid var(--border-color)', padding: '16px', borderRadius: '8px', marginBottom: '20px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--surface)' }}>
-            <div>
-              <span style={{ fontSize: '13px', fontWeight: '700' }}>Deliver to: </span>
-              <span style={{ fontSize: '13px', color: 'var(--text-muted)' }}>New Delhi - 110001</span>
-            </div>
-            <button style={{ background: 'none', color: 'var(--primary)', fontWeight: '700', fontSize: '12px' }}>
-              CHANGE PINCODE
-            </button>
-          </div>
+      <div className="cart-layout">
 
-          {/* Cart Items Cards */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        {/* LEFT COLUMN */}
+        <div className="cart-left">
+
+          {/* Cart Items */}
+          <div className="cart-items-list">
             {cartItems.map((item) => (
               <div
                 key={`${item.product.id}-${item.selectedSize}-${item.selectedColor}`}
-                style={{
-                  border: '1px solid var(--border-color)',
-                  borderRadius: '10px',
-                  padding: '16px',
-                  backgroundColor: 'var(--surface)',
-                  display: 'flex',
-                  gap: '16px',
-                  position: 'relative'
-                }}
+                className="cart-item-card"
               >
-                {/* Product Image */}
-                <img
-                  src={item.product.image || item.product.images?.[0]}
-                  alt={item.product.name}
-                  style={{ width: '100px', height: '120px', objectFit: 'contain', backgroundColor: '#FFFFFF', borderRadius: '6px', padding: '4px' }}
-                />
+                <Link
+                  to={`/product/${item.product.id}`}
+                  className="cart-item-image"
+                >
+                  <img
+                    src={
+                      item.product.image ||
+                      item.product.images?.[0]
+                    }
+                    alt={
+                      item.product.name ||
+                      item.product.title ||
+                      'Product'
+                    }
+                  />
+                </Link>
 
-                {/* Details */}
-                <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                  <div>
-                    <div style={{ fontSize: '12px', fontWeight: '800', color: 'var(--primary)', textTransform: 'uppercase' }}>
-                      {item.product.brand}
-                    </div>
-                    <Link to={`/product/${item.product.id}`}>
-                      <h4 style={{ fontSize: '15px', fontWeight: '600', color: 'var(--text-main)', marginTop: '2px' }}>
-                        {item.product.name || item.product.title}
-                      </h4>
-                    </Link>
-
-                    {/* Size & Color Selectors */}
-                    <div style={{ display: 'flex', gap: '16px', marginTop: '8px', fontSize: '12px', color: 'var(--text-muted)' }}>
-                      <span>Size: <strong>{item.selectedSize}</strong></span>
-                      <span>Color: <strong>{item.selectedColor}</strong></span>
-                    </div>
+                <div className="cart-item-details">
+                  <div className="cart-brand">
+                    {item.product.brand}
                   </div>
 
-                  {/* Quantity Controls & Price */}
-                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginTop: '12px' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', border: '1px solid var(--border-color)', borderRadius: '4px' }}>
+                  <Link
+                    to={`/product/${item.product.id}`}
+                    className="cart-product-name"
+                  >
+                    {item.product.name ||
+                      item.product.title}
+                  </Link>
+
+                  <div className="cart-variant">
+                    <span>
+                      Size: <strong>{item.selectedSize}</strong>
+                    </span>
+
+                    <span>
+                      Color: <strong>{item.selectedColor}</strong>
+                    </span>
+                  </div>
+
+                  <div className="cart-item-bottom">
+
+                    {/* Quantity */}
+                    <div className="cart-quantity">
                       <button
-                        onClick={() => updateQuantity(item.product.id, item.selectedSize, item.selectedColor, item.quantity - 1)}
-                        style={{ padding: '6px 10px', background: 'none', color: 'var(--text-main)' }}
+                        aria-label="Decrease quantity"
+                        onClick={() =>
+                          updateQuantity(
+                            item.product.id,
+                            item.selectedSize,
+                            item.selectedColor,
+                            Number(item.quantity) - 1
+                          )
+                        }
                       >
-                        <FaMinus style={{ fontSize: '10px' }} />
+                        <FaMinus />
                       </button>
-                      <span style={{ padding: '0 12px', fontSize: '13px', fontWeight: '700' }}>{item.quantity}</span>
+
+                      <span>{item.quantity}</span>
+
                       <button
-                        onClick={() => updateQuantity(item.product.id, item.selectedSize, item.selectedColor, item.quantity + 1)}
-                        style={{ padding: '6px 10px', background: 'none', color: 'var(--text-main)' }}
+                        aria-label="Increase quantity"
+                        onClick={() =>
+                          updateQuantity(
+                            item.product.id,
+                            item.selectedSize,
+                            item.selectedColor,
+                            Number(item.quantity) + 1
+                          )
+                        }
                       >
-                        <FaPlus style={{ fontSize: '10px' }} />
+                        <FaPlus />
                       </button>
                     </div>
 
-                    <div style={{ textAlign: 'right' }}>
-                      <div style={{ fontSize: '16px', fontWeight: '800', color: 'var(--text-main)' }}>
-                        ₹{(item.product.finalPrice || item.product.price) * item.quantity}
-                      </div>
-                      {item.product.discount > 0 && (
-                        <div style={{ fontSize: '11px', color: 'var(--text-muted)', textDecoration: 'line-through' }}>
-                          ₹{item.product.price * item.quantity}
-                        </div>
+                    {/* Price */}
+                    <div className="cart-item-price">
+                      <strong>
+                        {formatPrice(
+                          Number(
+                            item.product.finalPrice ??
+                            item.product.price
+                          ) * Number(item.quantity)
+                        )}
+                      </strong>
+
+                      {Number(item.product.discount) > 0 && (
+                        <del>
+                          {formatPrice(
+                            Number(item.product.price) *
+                            Number(item.quantity)
+                          )}
+                        </del>
                       )}
                     </div>
                   </div>
                 </div>
 
-                {/* Remove & Save for Later Buttons */}
-                <div style={{ position: 'absolute', top: '12px', right: '12px', display: 'flex', gap: '12px' }}>
+                {/* Actions */}
+                <div className="cart-item-actions">
                   <button
                     onClick={() => moveToSaveForLater(item)}
-                    style={{ background: 'none', color: 'var(--text-muted)', fontSize: '12px', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '4px' }}
-                    title="Move to Save for Later"
+                    title="Save for later"
                   >
                     <FaBookmark /> Save
                   </button>
+
                   <button
-                    onClick={() => removeFromCart(item.product.id, item.selectedSize, item.selectedColor)}
-                    style={{ background: 'none', color: 'var(--danger)', fontSize: '14px' }}
+                    className="cart-remove"
                     title="Remove item"
+                    aria-label="Remove item"
+                    onClick={() =>
+                      removeFromCart(
+                        item.product.id,
+                        item.selectedSize,
+                        item.selectedColor
+                      )
+                    }
                   >
                     <FaTrash />
                   </button>
                 </div>
               </div>
             ))}
+
+            {cartItems.length === 0 && (
+              <div className="cart-empty-message">
+                Your shopping bag is empty.
+              </div>
+            )}
           </div>
 
-          {/* Saved For Later Section */}
+          {/* Saved For Later */}
           {savedForLater.length > 0 && (
-            <div style={{ marginTop: '40px' }}>
-              <h3 style={{ fontSize: '18px', fontWeight: '800', marginBottom: '16px' }}>
+            <section className="saved-section">
+              <h3>
                 SAVED FOR LATER ({savedForLater.length})
               </h3>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                {savedForLater.map(item => (
-                  <div key={`${item.product.id}-${item.selectedSize}`} style={{ border: '1px dashed var(--border-color)', padding: '14px', borderRadius: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', backgroundColor: 'var(--surface)' }}>
-                    <div style={{ display: 'flex', gap: '12px', alignItems: 'center' }}>
-                      <img src={item.product.image} alt="" style={{ width: '48px', height: '56px', objectFit: 'contain' }} />
+
+              <div className="cart-items-list">
+                {savedForLater.map((item) => (
+                  <div
+                    key={`${item.product.id}-${item.selectedSize}-${item.selectedColor}`}
+                    className="saved-item"
+                  >
+                    <div className="saved-product">
+                      <img
+                        src={
+                          item.product.image ||
+                          item.product.images?.[0]
+                        }
+                        alt={
+                          item.product.name ||
+                          item.product.title ||
+                          'Product'
+                        }
+                      />
+
                       <div>
-                        <div style={{ fontSize: '13px', fontWeight: '700' }}>{item.product.name || item.product.title}</div>
-                        <div style={{ fontSize: '12px', color: 'var(--primary)', fontWeight: '800' }}>₹{item.product.finalPrice || item.product.price}</div>
+                        <strong>
+                          {item.product.name ||
+                            item.product.title}
+                        </strong>
+
+                        <div className="cart-variant">
+                          <span>Size: {item.selectedSize}</span>
+                          <span>Color: {item.selectedColor}</span>
+                        </div>
+
+                        <div className="saved-price">
+                          {formatPrice(
+                            item.product.finalPrice ??
+                            item.product.price
+                          )}
+                        </div>
                       </div>
                     </div>
-                    <button onClick={() => moveFromSaveForLaterToCart(item)} className="btn-secondary" style={{ padding: '6px 14px', fontSize: '12px' }}>
+
+                    <button
+                      className="btn-secondary"
+                      onClick={() =>
+                        moveFromSaveForLaterToCart(item)
+                      }
+                    >
                       MOVE TO BAG
                     </button>
                   </div>
                 ))}
               </div>
-            </div>
+            </section>
           )}
         </div>
 
-        {/* Right Column: Price Summary & Checkout */}
-        <div>
-          {/* Coupon Form */}
-          <div style={{ border: '1px solid var(--border-color)', borderRadius: '10px', padding: '20px', backgroundColor: 'var(--surface)', marginBottom: '20px' }}>
-            <h4 style={{ fontSize: '13px', fontWeight: '800', marginBottom: '12px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-              <FaTag style={{ color: 'var(--primary)' }} /> COUPONS & PROMOS
-            </h4>
+        {/* RIGHT COLUMN */}
+        {cartItems.length > 0 && (
+          <div className="cart-summary">
 
-            {appliedCoupon ? (
-              <div style={{ backgroundColor: 'var(--primary-light)', padding: '12px', borderRadius: '6px', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <div>
-                  <span style={{ fontSize: '13px', fontWeight: '800', color: 'var(--primary)' }}>{appliedCoupon.code}</span>
-                  <span style={{ fontSize: '11px', color: 'var(--text-muted)', display: 'block' }}>Saved ₹{couponDiscount}</span>
+            {/* Coupon Section */}
+            <div className="cart-panel">
+              <h4 className="cart-panel-heading">
+                <FaTag /> COUPONS & PROMOS
+              </h4>
+
+              {appliedCoupon ? (
+                <div className="coupon-applied">
+                  <div>
+                    <strong>{appliedCoupon.code}</strong>
+                    <small>
+                      Saved {formatPrice(couponDiscount)}
+                    </small>
+                  </div>
+
+                  <button
+                    onClick={removeCoupon}
+                    aria-label="Remove coupon"
+                  >
+                    <FaTimes />
+                  </button>
                 </div>
-                <button onClick={removeCoupon} style={{ background: 'none', color: 'var(--danger)' }}><FaTimes /></button>
-              </div>
-            ) : (
-              <form onSubmit={handleApplyCoupon} style={{ display: 'flex', gap: '8px' }}>
-                <input
-                  type="text"
-                  placeholder="Enter Coupon Code (e.g. MYNTRA20)"
-                  value={couponInput}
-                  onChange={e => setCouponInput(e.target.value)}
-                  className="form-input"
-                  style={{ textTransform: 'uppercase', fontSize: '12px' }}
-                />
-                <button type="submit" className="btn-primary" style={{ padding: '8px 16px', fontSize: '12px' }}>
-                  APPLY
-                </button>
-              </form>
-            )}
-          </div>
+              ) : (
+                <form
+                  onSubmit={handleApplyCoupon}
+                  className="coupon-form"
+                >
+                  <input
+                    type="text"
+                    placeholder="Enter coupon code"
+                    value={couponInput}
+                    onChange={(e) => {
+                      setCouponInput(e.target.value);
+                      setCouponError('');
+                    }}
+                    className="form-input"
+                  />
 
-          {/* Price Details Card */}
-          <div style={{ border: '1px solid var(--border-color)', borderRadius: '10px', padding: '20px', backgroundColor: 'var(--surface)' }}>
-            <h4 style={{ fontSize: '13px', fontWeight: '800', color: 'var(--text-muted)', textTransform: 'uppercase', marginBottom: '16px', letterSpacing: '0.5px' }}>
-              PRICE DETAILS ({cartItems.length} Items)
-            </h4>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', fontSize: '13px', borderBottom: '1px solid var(--border-color)', paddingBottom: '16px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>Total MRP</span>
-                <span>₹{totalMRP}</span>
-              </div>
-
-              {discountOnMRP > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--success)' }}>
-                  <span>Discount on MRP</span>
-                  <span>-₹{discountOnMRP}</span>
-                </div>
+                  <button
+                    type="submit"
+                    className="btn-primary"
+                  >
+                    APPLY
+                  </button>
+                </form>
               )}
 
-              {couponDiscount > 0 && (
-                <div style={{ display: 'flex', justifyContent: 'space-between', color: 'var(--success)' }}>
-                  <span>Coupon Discount</span>
-                  <span>-₹{couponDiscount}</span>
-                </div>
+              {couponError && (
+                <p className="coupon-error">
+                  {couponError}
+                </p>
               )}
-
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>Estimated GST (18%)</span>
-                <span>₹{gstAmount}</span>
-              </div>
-
-              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                <span>Shipping Convenience Fee</span>
-                <span>{shippingCharge === 0 ? <span style={{ color: 'var(--success)', fontWeight: '700' }}>FREE</span> : `₹${shippingCharge}`}</span>
-              </div>
             </div>
 
-            {/* Total Amount */}
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '16px 0', fontSize: '16px', fontWeight: '800', color: 'var(--text-main)' }}>
-              <span>Total Amount</span>
-              <span style={{ color: 'var(--primary)', fontSize: '20px' }}>₹{grandTotal}</span>
-            </div>
+            {/* Price Details */}
+            <div className="cart-panel">
+              <h4 className="cart-panel-heading">
+                PRICE DETAILS ({totalItemsCount} Items)
+              </h4>
 
-            {/* Place Order CTA Button */}
-            <button
-              onClick={() => navigate('/checkout')}
-              className="btn-primary"
-              style={{ width: '100%', padding: '14px', fontSize: '14px', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
-            >
-              PROCEED TO CHECKOUT <FaArrowRight />
-            </button>
+              <div className="price-breakdown">
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', justifyContent: 'center', marginTop: '16px', fontSize: '11px', color: 'var(--text-muted)' }}>
-              <FaShieldAlt style={{ color: 'var(--success)' }} /> 100% Safe & Secure Checkout
+                <div className="price-row">
+                  <span>Total MRP</span>
+                  <span>{formatPrice(totalMRP)}</span>
+                </div>
+
+                {discountOnMRP > 0 && (
+                  <div className="price-row cart-discount">
+                    <span>Discount on MRP</span>
+                    <span>-{formatPrice(discountOnMRP)}</span>
+                  </div>
+                )}
+
+                {couponDiscount > 0 && (
+                  <div className="price-row cart-discount">
+                    <span>Coupon Discount</span>
+                    <span>-{formatPrice(couponDiscount)}</span>
+                  </div>
+                )}
+
+                <div className="price-row">
+                  <span>Estimated GST</span>
+                  <span>{formatPrice(gstAmount)}</span>
+                </div>
+
+                <div className="price-row">
+                  <span>Shipping Fee</span>
+
+                  {shippingCharge === 0 ? (
+                    <strong className="cart-discount">
+                      FREE
+                    </strong>
+                  ) : (
+                    <span>{formatPrice(shippingCharge)}</span>
+                  )}
+                </div>
+              </div>
+
+              {/* Grand Total */}
+              <div className="cart-grand-total">
+                <span>Total Amount</span>
+                <strong>{formatPrice(grandTotal)}</strong>
+              </div>
+
+              <button
+                onClick={() => navigate('/checkout')}
+                className="btn-primary cart-checkout-btn"
+              >
+                PROCEED TO CHECKOUT <FaArrowRight />
+              </button>
+
+              <div className="cart-secure">
+                <FaShieldAlt />
+                Safe & Secure Checkout
+              </div>
             </div>
           </div>
-        </div>
-
+        )}
       </div>
     </div>
   );

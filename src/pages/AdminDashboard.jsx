@@ -1,6 +1,9 @@
-import React, { useState, useEffect } from 'react';
-import { useAuth } from '../context/AuthContext';
-import { useProducts } from '../context/ProductContext';
+
+import React, { useState, useEffect, useMemo } from "react";
+import { useNavigate } from "react-router-dom";
+import { useAuth } from "../context/AuthContext";
+import { useProducts } from "../context/ProductContext";
+
 import {
   subscribeToOrdersDB,
   subscribeToUsersCountDB,
@@ -13,8 +16,10 @@ import {
   deleteBrandFromDB,
   validateProductItem,
   executeBulkProductImport
-} from '../firebase/services';
-import { COUPONS } from '../utils/seedData';
+} from "../firebase/services";
+
+import { COUPONS } from "../utils/seedData";
+
 import {
   FaCrown,
   FaPlus,
@@ -33,60 +38,289 @@ import {
   FaCheck,
   FaBroom,
   FaCheckDouble,
-  FaLayerGroup
-} from 'react-icons/fa';
-import { toast } from 'react-toastify';
-import { useNavigate } from 'react-router-dom';
+  FaLayerGroup,
+  FaSearch
+} from "react-icons/fa";
+
+import { toast } from "react-toastify";
+
+const DEFAULT_PRODUCT = {
+  name: "",
+  brand: "Nike",
+  category: "Men",
+  subcategory: "Shirts",
+  price: 1999,
+  discount: 20,
+  rating: 4.5,
+  colors: "Navy Blue, White, Black",
+  sizes: "S, M, L, XL",
+  stock: 50,
+  status: "Available",
+  isTrending: false,
+  isBestSeller: false,
+  image:
+    "https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=800&q=80",
+  hoverImage:
+    "https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=800&q=80",
+  description: ""
+};
+
+const CATEGORIES = [
+  "Men",
+  "Women",
+  "Kids",
+  "Footwear",
+  "Beauty",
+  "Accessories",
+  "Electronics",
+  "Home",
+  "Sports"
+];
+
+const ORDER_STATUSES = [
+  "Pending",
+  "Packed",
+  "Shipped",
+  "Delivered",
+  "Cancelled"
+];
+
+const panelStyle = {
+  backgroundColor: "#1E1E1E",
+  border: "1px solid #333",
+  borderRadius: "12px",
+  padding: "20px",
+  minWidth: 0
+};
+
+const inputStyle = {
+  width: "100%",
+  backgroundColor: "#141414",
+  color: "#fff",
+  border: "1px solid #333",
+  borderRadius: "6px",
+  padding: "10px",
+  boxSizing: "border-box"
+};
+
+const labelStyle = {
+  display: "block",
+  fontSize: "12px",
+  fontWeight: 700,
+  color: "#ccc",
+  marginBottom: "6px"
+};
+
+const gridStyle = {
+  display: "grid",
+  gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))",
+  gap: "12px"
+};
+
+const thStyle = {
+  padding: "12px",
+  textAlign: "left",
+  color: "#aaa",
+  backgroundColor: "#141414",
+  whiteSpace: "nowrap"
+};
+
+const tdStyle = {
+  padding: "12px",
+  color: "#ddd",
+  borderBottom: "1px solid #333"
+};
+
+const money = (value) =>
+  `₹${Number(value || 0).toLocaleString("en-IN")}`;
+
+const orderColor = (status) => {
+  const colors = {
+    Pending: "#FF9800",
+    Packed: "#8B5CF6",
+    Shipped: "#3B82F6",
+    Delivered: "#03A685",
+    Cancelled: "#FF3F6C"
+  };
+
+  return colors[status] || "#888";
+};
+
+// ALL BUTTON STYLES - KEPT INSIDE THIS FILE
+
+const adminButtonStyles = `
+  .admin-dashboard button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    padding: 9px 13px;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+
+  .admin-dashboard button:hover:not(:disabled) {
+    filter: brightness(1.15);
+    transform: translateY(-1px);
+  }
+
+  .admin-dashboard button:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+  }
+
+  .admin-dashboard button.btn-primary {
+    background: #FF6B00;
+    color: #fff;
+    border-color: #FF6B00;
+  }
+
+  .admin-dashboard button.admin-blue {
+    background: #3B82F6;
+    border-color: #3B82F6;
+    color: #fff;
+  }
+
+  .admin-dashboard button.admin-green {
+    background: #03A685;
+    border-color: #03A685;
+    color: #fff;
+  }
+
+  .admin-dashboard button.admin-red {
+    background: #FF3F6C;
+    border-color: #FF3F6C;
+    color: #fff;
+  }
+
+  .admin-dashboard button.admin-purple {
+    background: #8B5CF6;
+    border-color: #8B5CF6;
+    color: #fff;
+  }
+
+  .admin-dashboard button.admin-gray {
+    background: #444;
+    border-color: #555;
+    color: #fff;
+  }
+
+  .admin-dashboard button.admin-orange {
+    background: #FF6B00;
+    border-color: #FF6B00;
+    color: #fff;
+  }
+
+  .admin-dashboard button.admin-tab {
+    background: #292929;
+    border: 1px solid #444;
+    color: #aaa;
+    border-bottom: 3px solid transparent;
+    border-radius: 6px 6px 0 0;
+  }
+
+  .admin-dashboard button.admin-tab.active {
+    background: #382416;
+    color: #FF6B00;
+    border-color: #FF6B00;
+    border-bottom: 3px solid #FF6B00;
+  }
+
+  .admin-dashboard .admin-icon-button {
+    min-width: 34px;
+    min-height: 34px;
+    padding: 7px;
+  }
+
+  .admin-dashboard input:focus,
+  .admin-dashboard select:focus,
+  .admin-dashboard textarea:focus {
+    outline: none;
+    border-color: #FF6B00;
+    box-shadow: 0 0 0 2px rgba(255, 107, 0, 0.15);
+  }
+
+  .admin-dashboard .admin-table-button {
+    margin: 2px;
+  }
+
+  .admin-dashboard .admin-modal-close {
+    background: #444;
+    border-color: #555;
+    color: #fff;
+  }
+
+  .admin-dashboard .admin-cancel {
+    background: #555;
+    border-color: #666;
+    color: #fff;
+  }
+
+  .admin-dashboard .spin {
+    animation: admin-spin 1s linear infinite;
+  }
+
+  @keyframes admin-spin {
+    to { transform: rotate(360deg); }
+  }
+
+  @media (max-width: 600px) {
+    .admin-dashboard {
+      overflow-x: hidden;
+    }
+
+    .admin-dashboard table {
+      min-width: 850px;
+    }
+
+    .admin-dashboard button {
+      max-width: 100%;
+    }
+  }
+`;
 
 const AdminDashboard = () => {
   const navigate = useNavigate();
   const { isAdmin } = useAuth();
-  const { products, brands } = useProducts();
+  const { products = [], brands = [] } = useProducts();
 
   const [orders, setOrders] = useState([]);
   const [usersCount, setUsersCount] = useState(0);
-  const [coupons] = useState(COUPONS);
-  const [activeTab, setActiveTab] = useState('products');
+  const [activeTab, setActiveTab] = useState("products");
 
-  // Brand Management State
-  const [newBrandName, setNewBrandName] = useState('');
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+
+  const [newBrandName, setNewBrandName] = useState("");
   const [editingBrand, setEditingBrand] = useState(null);
-  const [editBrandNameInput, setEditBrandNameInput] = useState('');
+  const [editBrandNameInput, setEditBrandNameInput] = useState("");
 
-  // Single Add / Edit Product Modal State
   const [showProductModal, setShowProductModal] = useState(false);
   const [editingProduct, setEditingProduct] = useState(null);
-
   const [productForm, setProductForm] = useState({
-    name: '',
-    brand: 'Nike',
-    category: 'Men',
-    subcategory: 'Shirts',
-    price: 1999,
-    discount: 20,
-    rating: 4.5,
-    colors: 'Navy Blue, White, Black',
-    sizes: 'S, M, L, XL',
-    stock: 50,
-    status: 'Available',
-    isTrending: false,
-    isBestSeller: false,
-    image: 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=800&q=80',
-    hoverImage: 'https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=800&q=80',
-    description: ''
+    ...DEFAULT_PRODUCT
   });
 
-  // Bulk Product Import Textarea State
   const [showBulkImportModal, setShowBulkImportModal] = useState(false);
-  const [jsonText, setJsonText] = useState('');
+  const [jsonText, setJsonText] = useState("");
   const [validationResult, setValidationResult] = useState(null);
-  const [jsonSyntaxError, setJsonSyntaxError] = useState('');
+  const [jsonSyntaxError, setJsonSyntaxError] = useState("");
   const [isImporting, setIsImporting] = useState(false);
   const [importProgress, setImportProgress] = useState(null);
   const [importResult, setImportResult] = useState(null);
 
-  // Subscribe to Orders and Users Count from Firestore in Real Time
+  const [busy, setBusy] = useState(false);
+  const [updatingOrder, setUpdatingOrder] = useState(null);
+
   useEffect(() => {
+    if (!isAdmin) return;
+
     const unsubOrders = subscribeToOrdersDB((liveOrders) => {
       setOrders(liveOrders || []);
     });
@@ -96,236 +330,333 @@ const AdminDashboard = () => {
     });
 
     return () => {
-      if (typeof unsubOrders === 'function') unsubOrders();
-      if (typeof unsubUsers === 'function') unsubUsers();
+      if (typeof unsubOrders === "function") unsubOrders();
+      if (typeof unsubUsers === "function") unsubUsers();
     };
-  }, []);
+  }, [isAdmin]);
 
-  if (!isAdmin) {
-    return (
-      <div style={{ padding: '80px 20px', textAlign: 'center', backgroundColor: '#1E1E1E', borderRadius: '12px', border: '1px solid #333333', maxWidth: '500px', margin: '40px auto' }}>
-        <FaLock style={{ fontSize: '48px', color: '#FF6B00', marginBottom: '16px' }} />
-        <h2 style={{ color: '#FFFFFF', fontSize: '20px', fontWeight: '800' }}>Admin Access Required</h2>
-        <p style={{ color: '#AAAAAA', fontSize: '14px', marginBottom: '24px', marginTop: '6px' }}>
-          Please log in with Admin credentials to access the store management dashboard.
-        </p>
-        <button onClick={() => navigate('/admin-login')} className="btn-primary" style={{ padding: '12px 24px' }}>
-          GO TO ADMIN LOGIN (admin@gmail.com / 123456)
-        </button>
-      </div>
+  const filteredProducts = useMemo(() => {
+    const term = search.trim().toLowerCase();
+
+    return products.filter((p) => {
+      const matchesSearch = [
+        p.name,
+        p.title,
+        p.brand,
+        p.category,
+        p.subcategory
+      ].some((value) =>
+        String(value || "").toLowerCase().includes(term)
+      );
+
+      const matchesStatus =
+        statusFilter === "All" ||
+        (p.status || "Available") === statusFilter;
+
+      return matchesSearch && matchesStatus;
+    });
+  }, [products, search, statusFilter]);
+
+  const totalRevenue = orders
+    .filter((o) => o.status !== "Cancelled")
+    .reduce(
+      (sum, o) => sum + Number(o.totalPrice ?? o.totalAmount ?? 0),
+      0
     );
-  }
 
-  // Metrics Calculation
-  const totalRevenue = orders.reduce((acc, o) => acc + Number(o.totalPrice || o.totalAmount || 0), 0);
-  const totalOrdersCount = orders.length;
-  const totalProductsCount = products.length;
-  const registeredUsersCount = usersCount;
+  const lowStockCount = products.filter(
+    (p) => Number(p.stock) > 0 && Number(p.stock) <= 10
+  ).length;
 
-  // Brand Form Actions
+  const pendingOrders = orders.filter(
+    (o) => !o.status || o.status === "Pending"
+  ).length;
+
+  const updateField = (field, value) => {
+    setProductForm((prev) => ({
+      ...prev,
+      [field]: value
+    }));
+  };
+
+  const runAction = async (action, successMessage, errorMessage) => {
+    if (busy) return false;
+
+    setBusy(true);
+
+    try {
+      await action();
+      toast.success(successMessage);
+      return true;
+    } catch (err) {
+      console.error(err);
+      toast.error(errorMessage);
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  // BRAND MANAGEMENT
+
   const handleAddBrandSubmit = async (e) => {
     e.preventDefault();
-    if (!newBrandName.trim()) return;
-    try {
-      await addBrandToDB(newBrandName.trim());
-      toast.success(`Brand "${newBrandName.trim()}" added to Firestore!`);
-      setNewBrandName('');
-    } catch (err) {
-      toast.error("Failed to add brand to Firestore.");
+
+    const name = newBrandName.trim();
+    if (!name) return;
+
+    const exists = brands.some(
+      (b) =>
+        String(b.brandName || b.name || "").toLowerCase() ===
+        name.toLowerCase()
+    );
+
+    if (exists) {
+      toast.error("This brand already exists.");
+      return;
     }
+
+    const success = await runAction(
+      () => addBrandToDB(name),
+      "Brand added successfully!",
+      "Failed to add brand."
+    );
+
+    if (success) setNewBrandName("");
   };
 
   const handleUpdateBrandSubmit = async (e) => {
     e.preventDefault();
+
     if (!editingBrand || !editBrandNameInput.trim()) return;
-    try {
-      await updateBrandInDB(editingBrand.id, editBrandNameInput.trim());
-      toast.success("Brand name updated!");
-      setEditingBrand(null);
-    } catch (err) {
-      toast.error("Failed to update brand name.");
-    }
+
+    const success = await runAction(
+      () =>
+        updateBrandInDB(
+          editingBrand.id,
+          editBrandNameInput.trim()
+        ),
+      "Brand updated successfully!",
+      "Failed to update brand."
+    );
+
+    if (success) setEditingBrand(null);
   };
 
-  const handleDeleteBrand = async (brandId) => {
-    if (window.confirm("Are you sure you want to delete this brand from Firestore?")) {
-      try {
-        await deleteBrandFromDB(brandId);
-        toast.info("Brand deleted from Firestore.");
-      } catch (err) {
-        toast.error("Failed to delete brand.");
-      }
-    }
+  const handleDeleteBrand = async (id) => {
+    if (!window.confirm("Delete this brand?")) return;
+
+    await runAction(
+      () => deleteBrandFromDB(id),
+      "Brand deleted.",
+      "Failed to delete brand."
+    );
   };
 
-  // Product Form Actions
+  // PRODUCT MANAGEMENT
+
   const handleOpenProductModal = (prod = null) => {
-    const defaultBrand = brands.length > 0 ? (brands[0].brandName || brands[0].name) : 'Nike';
+    const defaultBrand =
+      brands[0]?.brandName || brands[0]?.name || "Nike";
+
+    setEditingProduct(prod);
+
     if (prod) {
-      const pImage = prod.image || prod.images?.[0] || '';
-      const hImage = prod.hoverImage || prod.images?.[1] || pImage;
-      setEditingProduct(prod);
+      const image = prod.image || prod.images?.[0] || "";
+
       setProductForm({
-        name: prod.name || prod.title || '',
+        ...DEFAULT_PRODUCT,
+        name: prod.name || prod.title || "",
         brand: prod.brand || defaultBrand,
-        category: prod.category || 'Men',
-        subcategory: prod.subcategory || 'Shirts',
-        price: prod.price || 999,
-        discount: prod.discount || 0,
-        rating: prod.rating || 4.5,
-        colors: Array.isArray(prod.colors) ? prod.colors.join(', ') : (prod.colors || 'Navy Blue, White, Black'),
-        sizes: Array.isArray(prod.sizes) ? prod.sizes.join(', ') : (prod.sizes || 'S, M, L, XL'),
-        stock: prod.stock || 50,
-        status: prod.status || 'Available',
+        category: prod.category || "Men",
+        subcategory: prod.subcategory || "Shirts",
+        price: prod.price ?? 1999,
+        discount: prod.discount ?? 0,
+        rating: prod.rating ?? 4.5,
+        colors: Array.isArray(prod.colors)
+          ? prod.colors.join(", ")
+          : prod.colors || "",
+        sizes: Array.isArray(prod.sizes)
+          ? prod.sizes.join(", ")
+          : prod.sizes || "",
+        stock: prod.stock ?? 50,
+        status: prod.status || "Available",
         isTrending: Boolean(prod.isTrending),
         isBestSeller: Boolean(prod.isBestSeller),
-        image: pImage,
-        hoverImage: hImage,
-        description: prod.description || ''
+        image,
+        hoverImage: prod.hoverImage || prod.images?.[1] || image,
+        description: prod.description || ""
       });
     } else {
-      setEditingProduct(null);
       setProductForm({
-        name: '',
-        brand: defaultBrand,
-        category: 'Men',
-        subcategory: 'Shirts',
-        price: 1999,
-        discount: 20,
-        rating: 4.5,
-        colors: 'Navy Blue, White, Black',
-        sizes: 'S, M, L, XL',
-        stock: 50,
-        status: 'Available',
-        isTrending: false,
-        isBestSeller: false,
-        image: 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=800&q=80',
-        hoverImage: 'https://images.unsplash.com/photo-1602810318383-e386cc2a3ccf?auto=format&fit=crop&w=800&q=80',
-        description: ''
+        ...DEFAULT_PRODUCT,
+        brand: defaultBrand
       });
     }
+
     setShowProductModal(true);
   };
 
   const handleProductSubmit = async (e) => {
     e.preventDefault();
-    try {
-      const priceNum = Number(productForm.price);
-      const discountNum = Number(productForm.discount || 0);
-      const finalPrice = discountNum > 0 ? Math.round(priceNum - (priceNum * discountNum / 100)) : priceNum;
-      const primaryImg = productForm.image;
-      const hoverImg = productForm.hoverImage || primaryImg;
 
-      const prodData = {
-        name: productForm.name,
-        title: productForm.name,
-        brand: productForm.brand,
-        category: productForm.category,
-        subcategory: productForm.subcategory,
-        price: priceNum,
-        discount: discountNum,
-        finalPrice: finalPrice,
-        rating: Number(productForm.rating),
-        colors: productForm.colors.split(',').map(s => s.trim()).filter(Boolean),
-        sizes: productForm.sizes.split(',').map(s => s.trim()).filter(Boolean),
-        stock: Number(productForm.stock),
-        status: productForm.status,
-        isTrending: Boolean(productForm.isTrending),
-        isBestSeller: Boolean(productForm.isBestSeller),
-        image: primaryImg,
-        hoverImage: hoverImg,
-        images: [primaryImg, hoverImg],
-        description: productForm.description
-      };
+    const price = Number(productForm.price);
+    const discount = Number(productForm.discount);
+    const stock = Number(productForm.stock);
+    const rating = Number(productForm.rating);
 
-      if (editingProduct) {
-        await updateProductInDB(editingProduct.id, prodData);
-        toast.success("Product updated in Firestore!");
-      } else {
-        await addProductToDB(prodData);
-        toast.success("New Product added to Firestore!");
-      }
-      setShowProductModal(false);
-    } catch (err) {
-      toast.error("Failed to save product to Firestore.");
+    if (
+      !productForm.name.trim() ||
+      !Number.isFinite(price) ||
+      price <= 0 ||
+      discount < 0 ||
+      discount > 90 ||
+      stock < 0 ||
+      !Number.isInteger(stock) ||
+      rating < 1 ||
+      rating > 5
+    ) {
+      toast.error("Please check the product details.");
+      return;
     }
+
+    const image = productForm.image.trim();
+    const hoverImage = productForm.hoverImage.trim() || image;
+
+    const data = {
+      name: productForm.name.trim(),
+      title: productForm.name.trim(),
+      brand: productForm.brand,
+      category: productForm.category,
+      subcategory: productForm.subcategory.trim(),
+      price,
+      discount,
+      finalPrice: Math.round(price * (1 - discount / 100)),
+      rating,
+      colors: productForm.colors
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      sizes: productForm.sizes
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean),
+      stock,
+      status: productForm.status,
+      isTrending: productForm.isTrending,
+      isBestSeller: productForm.isBestSeller,
+      image,
+      hoverImage,
+      images: [image, hoverImage],
+      description: productForm.description.trim()
+    };
+
+    const success = await runAction(
+      () =>
+        editingProduct
+          ? updateProductInDB(editingProduct.id, data)
+          : addProductToDB(data),
+      editingProduct
+        ? "Product updated successfully!"
+        : "Product added successfully!",
+      "Failed to save product."
+    );
+
+    if (success) setShowProductModal(false);
   };
 
-  const handleStatusChange = async (productId, newStatus) => {
-    try {
-      await updateProductInDB(productId, { status: newStatus });
-      toast.success(`Product status updated to ${newStatus}`);
-    } catch (err) {
-      toast.error("Failed to update product status.");
-    }
+  const handleStatusChange = async (id, status) => {
+    await runAction(
+      () => updateProductInDB(id, { status }),
+      "Product status updated.",
+      "Failed to update product status."
+    );
   };
 
   const handleDeleteProduct = async (id) => {
-    if (window.confirm("Are you sure you want to delete this product from Firestore?")) {
-      try {
-        await deleteProductFromDB(id);
-        toast.info("Product deleted from Firestore.");
-      } catch (err) {
-        toast.error("Failed to delete product.");
-      }
+    if (!window.confirm("Delete this product permanently?")) return;
+
+    await runAction(
+      () => deleteProductFromDB(id),
+      "Product deleted.",
+      "Failed to delete product."
+    );
+  };
+
+  // ORDER MANAGEMENT
+
+  const handleUpdateOrderStatus = async (id, status) => {
+    if (updatingOrder) return;
+
+    setUpdatingOrder(id);
+
+    try {
+      await updateOrderStatusInDB(id, status);
+      toast.success(`Order status updated to ${status}`);
+    } catch (err) {
+      console.error(err);
+      toast.error("Failed to update order status.");
+    } finally {
+      setUpdatingOrder(null);
     }
   };
 
-  const handleUpdateOrderStatus = async (orderId, newStatus) => {
-    await updateOrderStatusInDB(orderId, newStatus);
-    toast.success(`Order status updated to ${newStatus}`);
-  };
+  // BULK IMPORT
 
-  // Textarea Bulk Import Functions
   const handleClearBulkText = () => {
-    setJsonText('');
+    setJsonText("");
     setValidationResult(null);
-    setJsonSyntaxError('');
+    setJsonSyntaxError("");
     setImportProgress(null);
     setImportResult(null);
   };
 
   const handleValidateJsonInput = () => {
-    setJsonSyntaxError('');
+    setJsonSyntaxError("");
     setValidationResult(null);
     setImportResult(null);
 
     if (!jsonText.trim()) {
-      setJsonSyntaxError("Please paste product JSON text into the textarea.");
+      setJsonSyntaxError("Please paste product JSON.");
       return null;
     }
 
     let parsed;
+
     try {
       parsed = JSON.parse(jsonText);
     } catch (err) {
-      setJsonSyntaxError(`Invalid JSON format: ${err.message}`);
+      setJsonSyntaxError(`Invalid JSON: ${err.message}`);
       return null;
     }
 
-    if (!Array.isArray(parsed)) {
-      setJsonSyntaxError("Invalid JSON format: Input must be a JSON Array `[...]` containing product objects.");
+    if (!Array.isArray(parsed) || parsed.length === 0) {
+      setJsonSyntaxError("Enter a non-empty JSON array.");
       return null;
     }
 
-    if (parsed.length === 0) {
-      setJsonSyntaxError("JSON Array is empty. Please include product objects.");
-      return null;
-    }
-
-    // Run item validation
     const validItems = [];
     const invalidItems = [];
 
-    parsed.forEach((item, idx) => {
-      const res = validateProductItem(item, idx + 1);
-      if (res.isValid) {
+    parsed.forEach((item, index) => {
+      if (!item || typeof item !== "object" || Array.isArray(item)) {
+        invalidItems.push({
+          index: index + 1,
+          name: `Product #${index + 1}`,
+          errors: ["Product must be an object."]
+        });
+        return;
+      }
+
+      const result = validateProductItem(item, index + 1);
+
+      if (result.isValid) {
         validItems.push(item);
       } else {
         invalidItems.push({
-          index: idx + 1,
-          name: item.name || `Product #${idx + 1}`,
-          errors: res.errors
+          index: index + 1,
+          name: item.name || `Product #${index + 1}`,
+          errors: result.errors || ["Validation failed."]
         });
       }
     });
@@ -343,10 +674,12 @@ const AdminDashboard = () => {
   };
 
   const handleExecuteImport = async () => {
-    // Run validation first
-    const valRes = handleValidateJsonInput();
-    if (!valRes || valRes.validItems.length === 0) {
-      toast.error("No valid products available to import.");
+    if (isImporting) return;
+
+    const result = handleValidateJsonInput();
+
+    if (!result || result.validCount === 0) {
+      toast.error("No valid products to import.");
       return;
     }
 
@@ -355,309 +688,476 @@ const AdminDashboard = () => {
     setImportResult(null);
 
     try {
-      const summary = await executeBulkProductImport(valRes.validItems, (progress) => {
-        setImportProgress(progress);
-      });
+      const summary = await executeBulkProductImport(
+        result.validItems,
+        (progress) => setImportProgress(progress)
+      );
 
-      // Combine validation invalid count into final failed count
-      const finalResult = {
-        totalProducts: valRes.total,
-        uploadedSuccessfully: summary.uploadedCount,
-        skippedDuplicates: summary.skippedDuplicateCount,
-        failedCount: summary.failedCount + valRes.invalidCount,
-        duplicateCount: summary.skippedDuplicateCount,
+      setImportResult({
+        totalProducts: result.total,
+        uploadedSuccessfully: summary.uploadedCount || 0,
+        duplicateCount: summary.skippedDuplicateCount || 0,
+        failedCount:
+          (summary.failedCount || 0) + result.invalidCount,
         timeTaken: summary.timeTakenSeconds,
         errorDetails: [
-          ...valRes.invalidItems.map(inv => `Product #${inv.index} ("${inv.name}") Validation Failure: ${inv.errors.join('; ')}`),
-          ...summary.errorDetails
+          ...result.invalidItems.map(
+            (item) =>
+              `#${item.index} ${item.name}: ${item.errors.join("; ")}`
+          ),
+          ...(summary.errorDetails || [])
         ]
-      };
+      });
 
-      setImportResult(finalResult);
       if (summary.uploadedCount > 0) {
-        toast.success(`🎉 Uploaded ${summary.uploadedCount} products to Firestore in ${summary.timeTakenSeconds}s!`);
+        toast.success(
+          `${summary.uploadedCount} products imported successfully!`
+        );
+      } else {
+        toast.info("Import finished. Check the report.");
       }
     } catch (err) {
-      toast.error(`Import Error: ${err.message}`);
+      toast.error(`Import failed: ${err.message}`);
     } finally {
       setIsImporting(false);
     }
   };
 
   const getStatusBadge = (status) => {
-    if (status === 'Available') {
-      return <span style={{ backgroundColor: '#03A685', color: '#FFF', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: '700' }}><FaCheckCircle /> Available</span>;
-    } else if (status === 'Out of Stock') {
-      return <span style={{ backgroundColor: '#FF9800', color: '#FFF', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: '700' }}><FaExclamationTriangle /> Out of Stock</span>;
-    } else {
-      return <span style={{ backgroundColor: '#FF3F6C', color: '#FFF', padding: '4px 8px', borderRadius: '4px', fontSize: '11px', fontWeight: '700' }}><FaEyeSlash /> Hidden</span>;
-    }
+    const color =
+      status === "Available"
+        ? "#03A685"
+        : status === "Out of Stock"
+        ? "#FF9800"
+        : "#FF3F6C";
+
+    return (
+      <span
+        style={{
+          backgroundColor: color,
+          color: "#fff",
+          padding: "4px 8px",
+          borderRadius: "5px",
+          fontSize: "11px",
+          fontWeight: 700,
+          whiteSpace: "nowrap"
+        }}
+      >
+        {status === "Available" ? (
+          <FaCheckCircle />
+        ) : status === "Out of Stock" ? (
+          <FaExclamationTriangle />
+        ) : (
+          <FaEyeSlash />
+        )}{" "}
+        {status}
+      </span>
+    );
   };
 
+  if (!isAdmin) {
+    return (
+      <div className="admin-dashboard" style={{ color: "#fff" }}>
+        <style>{adminButtonStyles}</style>
+
+        <div
+          style={{
+            ...panelStyle,
+            maxWidth: "500px",
+            margin: "40px auto",
+            textAlign: "center",
+            padding: "40px 20px"
+          }}
+        >
+          <FaLock style={{ fontSize: "48px", color: "#FF6B00" }} />
+
+          <h2 style={{ color: "#fff" }}>Admin Access Required</h2>
+
+          <p style={{ color: "#aaa" }}>
+            Please log in to access the store dashboard.
+          </p>
+
+          <button
+            className="btn-primary"
+            onClick={() => navigate("/admin-login")}
+          >
+            GO TO ADMIN LOGIN
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const stats = [
+    {
+      label: "TOTAL REVENUE",
+      value: money(totalRevenue),
+      icon: "₹",
+      color: "#03A685"
+    },
+    {
+      label: "TOTAL ORDERS",
+      value: orders.length,
+      icon: <FaShoppingBag />,
+      color: "#FF6B00"
+    },
+    {
+      label: "STORE PRODUCTS",
+      value: products.length,
+      icon: <FaBox />,
+      color: "#FF9800"
+    },
+    {
+      label: "REGISTERED USERS",
+      value: usersCount,
+      icon: <FaUsers />,
+      color: "#3B82F6"
+    },
+    {
+      label: "LOW STOCK",
+      value: lowStockCount,
+      icon: <FaExclamationTriangle />,
+      color: "#FF9800"
+    },
+    {
+      label: "PENDING ORDERS",
+      value: pendingOrders,
+      icon: <FaShoppingBag />,
+      color: "#8B5CF6"
+    }
+  ];
+
   return (
-    <div>
-      {/* Admin Management Workspace Title */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '24px', flexWrap: 'wrap', gap: '16px' }}>
+    <div className="admin-dashboard" style={{ color: "#fff", minWidth: 0 }}>
+      <style>{adminButtonStyles}</style>
+
+      {/* DASHBOARD HEADER */}
+
+      <div
+        style={{
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+          gap: "16px",
+          marginBottom: "24px"
+        }}
+      >
         <div>
-          <h1 style={{ fontSize: '24px', fontWeight: '900', color: '#FFFFFF', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <FaCrown style={{ color: '#FFD700' }} /> REALTIME STORE DATA MANAGEMENT
+          <h1
+            style={{
+              fontSize: "clamp(19px, 4vw, 26px)",
+              fontWeight: 900,
+              display: "flex",
+              alignItems: "center",
+              gap: "8px"
+            }}
+          >
+            <FaCrown style={{ color: "#FFD700" }} />
+            STORE MANAGEMENT
           </h1>
-          <p style={{ fontSize: '13px', color: '#888888', marginTop: '2px' }}>
-            Manage products, bulk text import, brand catalog & order statuses in Firestore
+
+          <p style={{ fontSize: "13px", color: "#aaa" }}>
+            Yuva Fashion World · Admin Dashboard
           </p>
         </div>
 
-        {/* Action Buttons: Add Single Product & Bulk Product Import Textarea */}
-        <div style={{ display: 'flex', gap: '12px' }}>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "10px" }}>
           <button
+            className="admin-blue"
             onClick={() => setShowBulkImportModal(true)}
+          >
+            <FaLayerGroup /> BULK IMPORT
+          </button>
+
+          <button
+            className="btn-primary"
+            onClick={() => handleOpenProductModal()}
+          >
+            <FaPlus /> ADD PRODUCT
+          </button>
+        </div>
+      </div>
+
+      {/* STATISTICS */}
+
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns:
+            "repeat(auto-fit, minmax(min(100%, 190px), 1fr))",
+          gap: "14px",
+          marginBottom: "24px"
+        }}
+      >
+        {stats.map((stat) => (
+          <div
+            key={stat.label}
             style={{
-              backgroundColor: '#3B82F6',
-              color: '#FFFFFF',
-              border: 'none',
-              padding: '12px 18px',
-              borderRadius: '6px',
-              fontSize: '13px',
-              fontWeight: '700',
-              cursor: 'pointer',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-              boxShadow: '0 4px 12px rgba(59, 130, 246, 0.3)'
+              ...panelStyle,
+              display: "flex",
+              alignItems: "center",
+              gap: "14px"
             }}
           >
-            <FaLayerGroup /> BULK PRODUCT IMPORT
-          </button>
+            <div
+              style={{
+                width: "44px",
+                height: "44px",
+                flexShrink: 0,
+                borderRadius: "50%",
+                backgroundColor: `${stat.color}22`,
+                color: stat.color,
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                fontSize: "21px",
+                fontWeight: 800
+              }}
+            >
+              {stat.icon}
+            </div>
 
-          <button onClick={() => handleOpenProductModal()} className="btn-primary" style={{ padding: '12px 20px', fontSize: '13px' }}>
-            <FaPlus /> ADD NEW PRODUCT
-          </button>
-        </div>
+            <div>
+              <div
+                style={{
+                  fontSize: "11px",
+                  color: "#aaa",
+                  fontWeight: 700
+                }}
+              >
+                {stat.label}
+              </div>
+
+              <div style={{ fontSize: "21px", fontWeight: 900 }}>
+                {stat.value}
+              </div>
+            </div>
+          </div>
+        ))}
       </div>
 
-      {/* Dynamic Real-time Stat Cards */}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '20px', marginBottom: '30px' }}>
-        <div style={{ backgroundColor: '#1E1E1E', padding: '20px', borderRadius: '10px', border: '1px solid #333333', display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{ width: '48px', height: '48px', borderRadius: '50%', backgroundColor: 'rgba(3, 166, 133, 0.2)', color: '#03A685', fontSize: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center', fontWeight: '800' }}>
-            ₹
-          </div>
-          <div>
-            <div style={{ fontSize: '11px', color: '#888888', fontWeight: '700' }}>TOTAL REVENUE</div>
-            <div style={{ fontSize: '20px', fontWeight: '900', color: '#FFFFFF' }}>₹{totalRevenue.toLocaleString()}</div>
-          </div>
-        </div>
+      {/* DASHBOARD TABS */}
 
-        <div style={{ backgroundColor: '#1E1E1E', padding: '20px', borderRadius: '10px', border: '1px solid #333333', display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{ width: '48px', height: '48px', borderRadius: '50%', backgroundColor: 'rgba(255, 107, 0, 0.2)', color: '#FF6B00', fontSize: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <FaShoppingBag />
-          </div>
-          <div>
-            <div style={{ fontSize: '11px', color: '#888888', fontWeight: '700' }}>TOTAL ORDERS</div>
-            <div style={{ fontSize: '20px', fontWeight: '900', color: '#FFFFFF' }}>{totalOrdersCount}</div>
-          </div>
-        </div>
-
-        <div style={{ backgroundColor: '#1E1E1E', padding: '20px', borderRadius: '10px', border: '1px solid #333333', display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{ width: '48px', height: '48px', borderRadius: '50%', backgroundColor: 'rgba(255, 180, 0, 0.2)', color: '#FF9800', fontSize: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <FaBox />
-          </div>
-          <div>
-            <div style={{ fontSize: '11px', color: '#888888', fontWeight: '700' }}>STORE PRODUCTS</div>
-            <div style={{ fontSize: '20px', fontWeight: '900', color: '#FFFFFF' }}>{totalProductsCount}</div>
-          </div>
-        </div>
-
-        <div style={{ backgroundColor: '#1E1E1E', padding: '20px', borderRadius: '10px', border: '1px solid #333333', display: 'flex', alignItems: 'center', gap: '16px' }}>
-          <div style={{ width: '48px', height: '48px', borderRadius: '50%', backgroundColor: 'rgba(59, 130, 246, 0.2)', color: '#3B82F6', fontSize: '20px', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-            <FaUsers />
-          </div>
-          <div>
-            <div style={{ fontSize: '11px', color: '#888888', fontWeight: '700' }}>REGISTERED USERS</div>
-            <div style={{ fontSize: '20px', fontWeight: '900', color: '#FFFFFF' }}>{registeredUsersCount}</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Admin Control Tabs */}
-      <div style={{ display: 'flex', gap: '12px', borderBottom: '2px solid #333333', marginBottom: '24px' }}>
-        {['products', 'brands', 'orders', 'coupons'].map(tab => (
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          gap: "8px",
+          borderBottom: "1px solid #333",
+          marginBottom: "20px"
+        }}
+      >
+        {["products", "brands", "orders", "coupons"].map((tab) => (
           <button
             key={tab}
+            className={`admin-tab ${activeTab === tab ? "active" : ""}`}
             onClick={() => setActiveTab(tab)}
-            style={{
-              padding: '12px 20px',
-              fontSize: '13px',
-              fontWeight: '700',
-              textTransform: 'uppercase',
-              background: 'none',
-              color: activeTab === tab ? '#FF6B00' : '#888888',
-              borderBottom: activeTab === tab ? '3px solid #FF6B00' : '3px solid transparent',
-              marginBottom: '-2px'
-            }}
           >
-            {tab === 'brands' ? 'Manage Brands' : tab}
+            {tab}
           </button>
         ))}
       </div>
 
-      {/* TAB 1: Product Management Table */}
-      {activeTab === 'products' && (
-        <div style={{ backgroundColor: '#1E1E1E', borderRadius: '12px', border: '1px solid #333333', padding: '20px', overflowX: 'auto' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-            <h3 style={{ fontSize: '15px', fontWeight: '800', color: '#FFFFFF' }}>PRODUCT INVENTORY TABLE ({products.length})</h3>
-            <span style={{ fontSize: '12px', color: '#888888' }}>Real-time updates sync automatically to Firestore</span>
-          </div>
+      {/* PRODUCTS */}
 
-          {products.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '40px', color: '#888888', fontSize: '14px' }}>
-              No products found in Firestore collection. Use <strong>ADD NEW PRODUCT</strong> or <strong>BULK PRODUCT IMPORT</strong> above to import multiple products.
+      {activeTab === "products" && (
+        <div style={panelStyle}>
+          <h3>PRODUCT INVENTORY ({filteredProducts.length})</h3>
+
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              gap: "12px",
+              marginBottom: "18px"
+            }}
+          >
+            <div style={{ position: "relative", flex: "1 1 200px" }}>
+              <FaSearch
+                style={{
+                  position: "absolute",
+                  left: "12px",
+                  top: "12px",
+                  color: "#888"
+                }}
+              />
+
+              <input
+                placeholder="Search products or brands..."
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                style={{ ...inputStyle, paddingLeft: "36px" }}
+              />
             </div>
-          ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-              <thead>
-                <tr style={{ backgroundColor: '#141414', textAlign: 'left', color: '#888888' }}>
-                  <th style={{ padding: '12px' }}>Product Images (Main & Hover)</th>
-                  <th style={{ padding: '12px' }}>Name</th>
-                  <th style={{ padding: '12px' }}>Brand</th>
-                  <th style={{ padding: '12px' }}>Category / Subcat</th>
-                  <th style={{ padding: '12px' }}>Price & Discount</th>
-                  <th style={{ padding: '12px' }}>Colors & Sizes</th>
-                  <th style={{ padding: '12px' }}>Current Status</th>
-                  <th style={{ padding: '12px', textAlign: 'right' }}>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {products.map(prod => (
-                  <tr key={prod.id} style={{ borderBottom: '1px solid #2A2A2A' }}>
-                    <td style={{ padding: '10px' }}>
-                      <div style={{ display: 'flex', gap: '6px' }}>
-                        <img src={prod.image || prod.images?.[0]} title="Main Cover Image" alt="" style={{ width: '40px', height: '48px', objectFit: 'cover', borderRadius: '4px', border: '1px solid #FF6B00' }} />
-                        <img src={prod.hoverImage || prod.images?.[1] || prod.image} title="Hover Flip Image" alt="" style={{ width: '40px', height: '48px', objectFit: 'cover', borderRadius: '4px', border: '1px solid #333' }} />
-                      </div>
-                    </td>
-                    <td style={{ padding: '10px', fontWeight: '700', color: '#FFFFFF' }}>
-                      {prod.name || prod.title}
-                      {prod.isTrending && <span className="badge-discount" style={{ marginLeft: '6px', fontSize: '9px' }}>TRENDING</span>}
-                    </td>
-                    <td style={{ padding: '10px', color: '#FF6B00', fontWeight: '700' }}>{prod.brand}</td>
-                    <td style={{ padding: '10px', color: '#CCCCCC' }}>
-                      {prod.category} <span style={{ fontSize: '11px', color: '#888' }}>({prod.subcategory || 'General'})</span>
-                    </td>
-                    <td style={{ padding: '10px', fontWeight: '800', color: '#FF6B00' }}>
-                      ₹{prod.finalPrice || prod.price}
-                      {prod.discount > 0 && <span style={{ fontSize: '11px', color: '#888', textDecoration: 'line-through', marginLeft: '6px' }}>₹{prod.price}</span>}
-                    </td>
-                    <td style={{ padding: '10px', fontSize: '11px', color: '#AAA' }}>
-                      <div>Colors: {Array.isArray(prod.colors) ? prod.colors.join(', ') : prod.colors}</div>
-                      <div>Sizes: {Array.isArray(prod.sizes) ? prod.sizes.join(', ') : prod.sizes}</div>
-                    </td>
-                    <td style={{ padding: '10px' }}>
-                      <div style={{ display: 'flex', flexDirection: 'column', gap: '4px' }}>
-                        {getStatusBadge(prod.status || 'Available')}
-                        <select
-                          value={prod.status || 'Available'}
-                          onChange={(e) => handleStatusChange(prod.id, e.target.value)}
-                          className="form-input"
-                          style={{ padding: '4px 6px', fontSize: '11px', marginTop: '4px', backgroundColor: '#141414', color: '#FFFFFF', borderColor: '#333' }}
-                        >
-                          <option value="Available">Available</option>
-                          <option value="Out of Stock">Out of Stock</option>
-                          <option value="Hidden">Hidden</option>
-                        </select>
-                      </div>
-                    </td>
-                    <td style={{ padding: '10px', textAlign: 'right' }}>
-                      <button onClick={() => handleOpenProductModal(prod)} style={{ background: 'none', color: '#FF6B00', marginRight: '12px', fontWeight: '700' }}>
-                        <FaEdit /> Edit
-                      </button>
-                      <button onClick={() => handleDeleteProduct(prod.id)} style={{ background: 'none', color: '#FF3F6C', fontWeight: '700' }}>
-                        <FaTrash /> Delete
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-        </div>
-      )}
 
-      {/* TAB 2: Dynamic Brand Management Section */}
-      {activeTab === 'brands' && (
-        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 2fr)', gap: '30px' }}>
-          
-          {/* Add Brand Form */}
-          <div style={{ backgroundColor: '#1E1E1E', padding: '24px', borderRadius: '12px', border: '1px solid #333333', height: 'fit-content' }}>
-            <h3 style={{ fontSize: '16px', fontWeight: '800', color: '#FFFFFF', marginBottom: '16px', display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <FaTags style={{ color: '#FF6B00' }} /> Add New Brand
-            </h3>
-            <form onSubmit={handleAddBrandSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              <div>
-                <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '6px', color: '#CCC' }}>Brand Name</label>
-                <input
-                  type="text"
-                  placeholder="e.g. Nike, Adidas, Puma, Levis"
-                  value={newBrandName}
-                  onChange={(e) => setNewBrandName(e.target.value)}
-                  className="form-input"
-                  style={{ backgroundColor: '#141414', color: '#FFF', borderColor: '#333' }}
-                  required
-                />
-              </div>
-
-              <button type="submit" className="btn-primary" style={{ padding: '12px' }}>
-                <FaPlus /> ADD BRAND TO FIREBASE
-              </button>
-            </form>
+            <select
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              style={{ ...inputStyle, width: "auto" }}
+            >
+              <option value="All">All statuses</option>
+              <option value="Available">Available</option>
+              <option value="Out of Stock">Out of Stock</option>
+              <option value="Hidden">Hidden</option>
+            </select>
           </div>
 
-          {/* Manage Existing Brands Table */}
-          <div style={{ backgroundColor: '#1E1E1E', padding: '24px', borderRadius: '12px', border: '1px solid #333333' }}>
-            <h3 style={{ fontSize: '16px', fontWeight: '800', color: '#FFFFFF', marginBottom: '16px' }}>
-              EXISTING BRANDS COLLECTION ({brands.length})
-            </h3>
-            
-            {brands.length === 0 ? (
-              <div style={{ textAlign: 'center', color: '#888', padding: '20px' }}>No brands added yet.</div>
-            ) : (
-              <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
+          {filteredProducts.length === 0 ? (
+            <p style={{ color: "#aaa", textAlign: "center", padding: "25px" }}>
+              No matching products found.
+            </p>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
                 <thead>
-                  <tr style={{ backgroundColor: '#141414', textAlign: 'left', color: '#888' }}>
-                    <th style={{ padding: '10px' }}>Brand Name</th>
-                    <th style={{ padding: '10px', textAlign: 'right' }}>Actions</th>
+                  <tr>
+                    {[
+                      "Images",
+                      "Product",
+                      "Brand",
+                      "Category",
+                      "Price",
+                      "Stock",
+                      "Colors / Sizes",
+                      "Status",
+                      "Actions"
+                    ].map((heading) => (
+                      <th key={heading} style={thStyle}>
+                        {heading}
+                      </th>
+                    ))}
                   </tr>
                 </thead>
+
                 <tbody>
-                  {brands.map(b => (
-                    <tr key={b.id} style={{ borderBottom: '1px solid #2A2A2A' }}>
-                      <td style={{ padding: '10px', fontWeight: '700', color: '#FFFFFF' }}>
-                        {editingBrand?.id === b.id ? (
-                          <form onSubmit={handleUpdateBrandSubmit} style={{ display: 'flex', gap: '8px' }}>
-                            <input
-                              type="text"
-                              value={editBrandNameInput}
-                              onChange={e => setEditBrandNameInput(e.target.value)}
-                              className="form-input"
-                              style={{ padding: '4px 8px', fontSize: '12px', backgroundColor: '#141414', color: '#FFF', borderColor: '#FF6B00' }}
+                  {filteredProducts.map((prod) => (
+                    <tr key={prod.id}>
+                      <td style={tdStyle}>
+                        <div style={{ display: "flex", gap: "5px" }}>
+                          {[
+                            prod.image || prod.images?.[0],
+                            prod.hoverImage || prod.images?.[1]
+                          ].map((src, index) => (
+                            <img
+                              key={index}
+                              src={src}
+                              alt=""
+                              style={{
+                                width: "42px",
+                                height: "48px",
+                                objectFit: "cover",
+                                borderRadius: "4px"
+                              }}
                             />
-                            <button type="submit" className="btn-primary" style={{ padding: '4px 10px', fontSize: '11px' }}>SAVE</button>
-                            <button type="button" onClick={() => setEditingBrand(null)} style={{ background: 'none', color: '#AAA', fontSize: '11px' }}>CANCEL</button>
-                          </form>
-                        ) : (
-                          b.brandName || b.name
+                          ))}
+                        </div>
+                      </td>
+
+                      <td style={tdStyle}>
+                        <strong>{prod.name || prod.title}</strong>
+
+                        {prod.isTrending && (
+                          <div style={{ color: "#FF6B00", fontSize: "10px" }}>
+                            TRENDING
+                          </div>
+                        )}
+
+                        {prod.isBestSeller && (
+                          <div style={{ color: "#FFD700", fontSize: "10px" }}>
+                            BEST SELLER
+                          </div>
                         )}
                       </td>
-                      <td style={{ padding: '10px', textAlign: 'right' }}>
-                        <button
-                          onClick={() => {
-                            setEditingBrand(b);
-                            setEditBrandNameInput(b.brandName || b.name);
+
+                      <td style={{ ...tdStyle, color: "#FF6B00" }}>
+                        {prod.brand}
+                      </td>
+
+                      <td style={tdStyle}>
+                        {prod.category}
+                        <br />
+                        <small>{prod.subcategory}</small>
+                      </td>
+
+                      <td style={tdStyle}>
+                        <strong>{money(prod.finalPrice ?? prod.price)}</strong>
+
+                        {Number(prod.discount) > 0 && (
+                          <div
+                            style={{
+                              color: "#888",
+                              textDecoration: "line-through",
+                              fontSize: "12px"
+                            }}
+                          >
+                            {money(prod.price)}
+                          </div>
+                        )}
+                      </td>
+
+                      <td
+                        style={{
+                          ...tdStyle,
+                          color:
+                            Number(prod.stock) <= 10
+                              ? "#FF9800"
+                              : "#03A685"
+                        }}
+                      >
+                        {prod.stock ?? "—"}
+                      </td>
+
+                      <td style={{ ...tdStyle, fontSize: "12px" }}>
+                        <div>
+                          Colors:{" "}
+                          {Array.isArray(prod.colors)
+                            ? prod.colors.join(", ")
+                            : prod.colors}
+                        </div>
+
+                        <div>
+                          Sizes:{" "}
+                          {Array.isArray(prod.sizes)
+                            ? prod.sizes.join(", ")
+                            : prod.sizes}
+                        </div>
+                      </td>
+
+                      <td style={tdStyle}>
+                        {getStatusBadge(prod.status || "Available")}
+
+                        <select
+                          value={prod.status || "Available"}
+                          disabled={busy}
+                          onChange={(e) =>
+                            handleStatusChange(prod.id, e.target.value)
+                          }
+                          style={{
+                            ...inputStyle,
+                            marginTop: "8px",
+                            fontSize: "12px"
                           }}
-                          style={{ background: 'none', color: '#FF6B00', marginRight: '12px', fontWeight: '700' }}
+                        >
+                          <option>Available</option>
+                          <option>Out of Stock</option>
+                          <option>Hidden</option>
+                        </select>
+                      </td>
+
+                      <td style={tdStyle}>
+                        <button
+                          className="admin-orange admin-table-button"
+                          onClick={() => handleOpenProductModal(prod)}
                         >
                           <FaEdit /> Edit
                         </button>
-                        <button onClick={() => handleDeleteBrand(b.id)} style={{ background: 'none', color: '#FF3F6C', fontWeight: '700' }}>
+
+                        <button
+                          className="admin-red admin-table-button"
+                          disabled={busy}
+                          onClick={() => handleDeleteProduct(prod.id)}
+                        >
                           <FaTrash /> Delete
                         </button>
                       </td>
@@ -665,323 +1165,548 @@ const AdminDashboard = () => {
                   ))}
                 </tbody>
               </table>
-            )}
-          </div>
-
-        </div>
-      )}
-
-      {/* TAB 3: Customer Orders Table */}
-      {activeTab === 'orders' && (
-        <div style={{ backgroundColor: '#1E1E1E', borderRadius: '12px', border: '1px solid #333333', padding: '20px', overflowX: 'auto' }}>
-          <h3 style={{ fontSize: '15px', fontWeight: '800', color: '#FFFFFF', marginBottom: '16px' }}>CUSTOMER ORDERS ({orders.length})</h3>
-
-          {orders.length === 0 ? (
-            <div style={{ textAlign: 'center', padding: '40px', color: '#888888', fontSize: '14px' }}>
-              No completed orders found in Firestore `orders` collection. Place a test order on the checkout page to see it appear here in real time.
             </div>
-          ) : (
-            <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '13px' }}>
-              <thead>
-                <tr style={{ backgroundColor: '#141414', textAlign: 'left', color: '#888888' }}>
-                  <th style={{ padding: '10px' }}>Order ID</th>
-                  <th style={{ padding: '10px' }}>Customer</th>
-                  <th style={{ padding: '10px' }}>Payment Method</th>
-                  <th style={{ padding: '10px' }}>Total Price</th>
-                  <th style={{ padding: '10px' }}>Current Status</th>
-                  <th style={{ padding: '10px' }}>Update Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {orders.map(order => (
-                  <tr key={order.id} style={{ borderBottom: '1px solid #2A2A2A' }}>
-                    <td style={{ padding: '10px', fontWeight: '800', color: '#FF6B00' }}>#{order.orderId || order.id}</td>
-                    <td style={{ padding: '10px', color: '#FFFFFF' }}>{order.customerName}</td>
-                    <td style={{ padding: '10px', color: '#CCCCCC' }}>{order.paymentMethod || 'UPI Payment'}</td>
-                    <td style={{ padding: '10px', fontWeight: '800', color: '#FFFFFF' }}>₹{order.totalPrice || order.totalAmount}</td>
-                    <td style={{ padding: '10px' }}>
-                      <span className="badge-discount" style={{ backgroundColor: '#FF6B00' }}>{order.status || 'Pending'}</span>
-                    </td>
-                    <td style={{ padding: '10px' }}>
-                      <select
-                        value={order.status || 'Pending'}
-                        onChange={(e) => handleUpdateOrderStatus(order.id, e.target.value)}
-                        className="form-input"
-                        style={{ padding: '4px 8px', fontSize: '12px', width: '130px', backgroundColor: '#141414', color: '#FFFFFF', borderColor: '#333' }}
-                      >
-                        <option value="Pending">Pending</option>
-                        <option value="Packed">Packed</option>
-                        <option value="Shipped">Shipped</option>
-                        <option value="Delivered">Delivered</option>
-                        <option value="Cancelled">Cancelled</option>
-                      </select>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
           )}
         </div>
       )}
 
-      {/* TAB 4: Store Coupons */}
-      {activeTab === 'coupons' && (
-        <div style={{ backgroundColor: '#1E1E1E', borderRadius: '12px', border: '1px solid #333333', padding: '20px' }}>
-          <h3 style={{ fontSize: '15px', fontWeight: '800', color: '#FFFFFF', marginBottom: '16px' }}>STORE PROMO CODES</h3>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: '16px' }}>
-            {coupons.map(c => (
-              <div key={c.id} style={{ border: '2px dashed #FF6B00', padding: '16px', borderRadius: '8px', backgroundColor: '#141414' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span style={{ fontSize: '18px', fontWeight: '900', color: '#FF6B00' }}>{c.code}</span>
-                  <span className="badge-discount">ACTIVE</span>
+      {/* BRANDS */}
+
+      {activeTab === "brands" && (
+        <div style={{ display: "grid", gap: "16px" }}>
+          <div style={panelStyle}>
+            <h3>
+              <FaTags style={{ color: "#FF6B00" }} /> Add New Brand
+            </h3>
+
+            <form
+              onSubmit={handleAddBrandSubmit}
+              style={{ display: "flex", flexWrap: "wrap", gap: "12px" }}
+            >
+              <input
+                placeholder="Brand name"
+                value={newBrandName}
+                onChange={(e) => setNewBrandName(e.target.value)}
+                style={{ ...inputStyle, flex: "1 1 180px" }}
+                required
+              />
+
+              <button
+                type="submit"
+                className="btn-primary"
+                disabled={busy}
+              >
+                <FaPlus /> ADD BRAND
+              </button>
+            </form>
+          </div>
+
+          <div style={panelStyle}>
+            <h3>EXISTING BRANDS ({brands.length})</h3>
+
+            {brands.length === 0 && <p>No brands added yet.</p>}
+
+            {brands.map((b) => (
+              <div
+                key={b.id}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  flexWrap: "wrap",
+                  gap: "12px",
+                  padding: "12px 0",
+                  borderBottom: "1px solid #333"
+                }}
+              >
+                {editingBrand?.id === b.id ? (
+                  <form
+                    onSubmit={handleUpdateBrandSubmit}
+                    style={{ display: "flex", flexWrap: "wrap", gap: "8px" }}
+                  >
+                    <input
+                      value={editBrandNameInput}
+                      onChange={(e) => setEditBrandNameInput(e.target.value)}
+                      style={{ ...inputStyle, width: "auto" }}
+                      required
+                    />
+
+                    <button
+                      className="admin-green"
+                      type="submit"
+                      disabled={busy}
+                    >
+                      SAVE
+                    </button>
+
+                    <button
+                      className="admin-cancel"
+                      type="button"
+                      onClick={() => setEditingBrand(null)}
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  <strong>{b.brandName || b.name}</strong>
+                )}
+
+                <div style={{ display: "flex", gap: "12px" }}>
+                  <button
+                    className="admin-orange"
+                    onClick={() => {
+                      setEditingBrand(b);
+                      setEditBrandNameInput(b.brandName || b.name || "");
+                    }}
+                  >
+                    <FaEdit /> Edit
+                  </button>
+
+                  <button
+                    className="admin-red"
+                    disabled={busy}
+                    onClick={() => handleDeleteBrand(b.id)}
+                  >
+                    <FaTrash /> Delete
+                  </button>
                 </div>
-                <p style={{ fontSize: '12px', color: '#888888', marginTop: '8px' }}>{c.description}</p>
-                <div style={{ fontSize: '11px', fontWeight: '700', marginTop: '4px', color: '#CCCCCC' }}>Min Order: ₹{c.minOrderValue}</div>
               </div>
             ))}
           </div>
         </div>
       )}
 
-      {/* NEW BULK PRODUCT IMPORT TEXTAREA MODAL */}
-      {showBulkImportModal && (
-        <div className="modal-overlay" onClick={() => setShowBulkImportModal(false)}>
-          <div className="modal-content" style={{ maxWidth: '850px', backgroundColor: '#1E1E1E', border: '1px solid #333', color: '#FFF', maxHeight: '92vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <h3 style={{ fontSize: '18px', fontWeight: '800', display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <FaLayerGroup style={{ color: '#3B82F6' }} /> Bulk Product Import
-              </h3>
-              <button onClick={() => setShowBulkImportModal(false)} style={{ background: 'none', color: '#AAA' }}><FaTimes /></button>
-            </div>
+      {/* ORDERS */}
 
-            {/* Sub-header instruction */}
-            <div style={{ fontSize: '12px', color: '#AAA', marginBottom: '12px' }}>
-              Paste a JSON array `[...]` containing multiple product objects below. You can validate fields before batch importing directly to Firestore.
-            </div>
+      {activeTab === "orders" && (
+        <div style={panelStyle}>
+          <h3>CUSTOMER ORDERS ({orders.length})</h3>
 
-            {/* Multiline Textarea Input */}
-            <div style={{ position: 'relative', marginBottom: '16px' }}>
-              <textarea
-                rows={20}
-                value={jsonText}
-                onChange={(e) => {
-                  setJsonText(e.target.value);
-                  setJsonSyntaxError('');
-                  setValidationResult(null);
-                }}
-                placeholder={`Paste product JSON here...\n\nExample:\n[\n  {\n    "name": "Nike Air Max 270",\n    "brand": "Nike",\n    "category": "Footwear",\n    "subcategory": "Sports Shoes",\n    "price": 8995,\n    "discount": 20,\n    "rating": 4.8,\n    "colors": ["Black", "White"],\n    "sizes": ["8", "9", "10"],\n    "stock": 30,\n    "status": "Available",\n    "image": "https://images.unsplash.com/photo-1542291026-7eec264c27ff",\n    "hoverImage": "https://images.unsplash.com/photo-1608231387042-66d1773070a5",\n    "description": "Premium running shoes with responsive cushioning."\n  }\n]`}
+          {orders.length === 0 ? (
+            <p style={{ color: "#aaa", textAlign: "center" }}>
+              No orders found.
+            </p>
+          ) : (
+            <div style={{ overflowX: "auto" }}>
+              <table style={{ width: "100%", borderCollapse: "collapse" }}>
+                <thead>
+                  <tr>
+                    {[
+                      "Order ID",
+                      "Customer",
+                      "Payment",
+                      "Total",
+                      "Status",
+                      "Update Status"
+                    ].map((heading) => (
+                      <th key={heading} style={thStyle}>
+                        {heading}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+
+                <tbody>
+                  {orders.map((order) => (
+                    <tr key={order.id}>
+                      <td style={{ ...tdStyle, color: "#FF6B00" }}>
+                        #{order.orderId || order.id}
+                      </td>
+
+                      <td style={tdStyle}>
+                        {order.customerName || "Customer"}
+
+                        {order.customerEmail && (
+                          <div style={{ fontSize: "11px", color: "#aaa" }}>
+                            {order.customerEmail}
+                          </div>
+                        )}
+                      </td>
+
+                      <td style={tdStyle}>
+                        {order.paymentMethod || "Not specified"}
+                      </td>
+
+                      <td style={tdStyle}>
+                        <strong>
+                          {money(order.totalPrice ?? order.totalAmount)}
+                        </strong>
+                      </td>
+
+                      <td style={tdStyle}>
+                        <span
+                          style={{
+                            backgroundColor: orderColor(order.status),
+                            color: "#fff",
+                            padding: "5px 10px",
+                            borderRadius: "6px",
+                            fontSize: "12px",
+                            fontWeight: 700
+                          }}
+                        >
+                          {order.status || "Pending"}
+                        </span>
+                      </td>
+
+                      <td style={tdStyle}>
+                        <select
+                          value={order.status || "Pending"}
+                          disabled={updatingOrder !== null}
+                          onChange={(e) =>
+                            handleUpdateOrderStatus(order.id, e.target.value)
+                          }
+                          style={{ ...inputStyle, minWidth: "130px" }}
+                        >
+                          {ORDER_STATUSES.map((status) => (
+                            <option key={status} value={status}>
+                              {status}
+                            </option>
+                          ))}
+                        </select>
+
+                        {updatingOrder === order.id && (
+                          <small style={{ color: "#aaa" }}>
+                            Updating...
+                          </small>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* COUPONS */}
+
+      {activeTab === "coupons" && (
+        <div style={panelStyle}>
+          <h3>STORE PROMO CODES</h3>
+
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns:
+                "repeat(auto-fit, minmax(min(100%, 240px), 1fr))",
+              gap: "14px"
+            }}
+          >
+            {COUPONS.map((coupon) => (
+              <div
+                key={coupon.id || coupon.code}
                 style={{
-                  width: '100%',
-                  backgroundColor: '#141414',
-                  color: '#00FF66',
-                  fontFamily: 'Consolas, Monaco, "Courier New", monospace',
-                  fontSize: '12px',
-                  padding: '16px',
-                  borderRadius: '8px',
-                  border: '1px solid #333',
-                  lineHeight: 1.5,
-                  resize: 'vertical',
-                  boxSizing: 'border-box'
+                  border: "2px dashed #FF6B00",
+                  padding: "16px",
+                  borderRadius: "8px",
+                  backgroundColor: "#141414"
                 }}
-              />
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '11px', color: '#888', marginTop: '4px' }}>
-                <span>Supports pretty formatted JSON & large datasets</span>
-                <span>Character Count: <strong>{jsonText.length.toLocaleString()}</strong></span>
+              >
+                <div
+                  style={{
+                    display: "flex",
+                    justifyContent: "space-between",
+                    alignItems: "center"
+                  }}
+                >
+                  <strong style={{ color: "#FF6B00", fontSize: "18px" }}>
+                    {coupon.code}
+                  </strong>
+
+                  <span className="badge-discount">ACTIVE</span>
+                </div>
+
+                <p style={{ color: "#aaa", fontSize: "13px" }}>
+                  {coupon.description}
+                </p>
+
+                <small>
+                  Minimum Order: {money(coupon.minOrderValue)}
+                </small>
               </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* BULK IMPORT MODAL */}
+
+      {showBulkImportModal && (
+        <div
+          className="modal-overlay"
+          onClick={() => {
+            if (!isImporting) setShowBulkImportModal(false);
+          }}
+        >
+          <div
+            className="modal-content"
+            style={{
+              ...panelStyle,
+              maxWidth: "850px",
+              width: "95%",
+              maxHeight: "92vh",
+              overflowY: "auto"
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center"
+              }}
+            >
+              <h3>
+                <FaLayerGroup style={{ color: "#3B82F6" }} /> Bulk Product Import
+              </h3>
+
+              <button
+                className="admin-modal-close admin-icon-button"
+                disabled={isImporting}
+                onClick={() => setShowBulkImportModal(false)}
+              >
+                <FaTimes />
+              </button>
             </div>
 
-            {/* Syntax Error Box */}
+            <p style={{ color: "#aaa", fontSize: "13px" }}>
+              Paste a JSON array containing product objects.
+              Validate before importing.
+            </p>
+
+            <textarea
+              rows={16}
+              value={jsonText}
+              disabled={isImporting}
+              onChange={(e) => {
+                setJsonText(e.target.value);
+                setJsonSyntaxError("");
+                setValidationResult(null);
+                setImportResult(null);
+                setImportProgress(null);
+              }}
+              placeholder='[{"name": "Product Name", "brand": "Nike"}]'
+              style={{
+                ...inputStyle,
+                color: "#00FF66",
+                fontFamily: "monospace",
+                fontSize: "13px",
+                resize: "vertical"
+              }}
+            />
+
+            <div style={{ color: "#aaa", fontSize: "11px" }}>
+              Characters: {jsonText.length.toLocaleString()}
+            </div>
+
             {jsonSyntaxError && (
-              <div style={{ backgroundColor: 'rgba(255, 63, 108, 0.15)', color: '#FF3F6C', padding: '12px 16px', borderRadius: '6px', fontSize: '12px', fontWeight: '700', marginBottom: '16px', border: '1px solid #FF3F6C' }}>
-                ⚠️ {jsonSyntaxError}
-              </div>
+              <p style={{ color: "#FF3F6C" }} role="alert">
+                {jsonSyntaxError}
+              </p>
             )}
 
-            {/* Action Control Buttons: Clear, Validate, Import */}
-            <div style={{ display: 'flex', gap: '12px', marginBottom: '20px', flexWrap: 'wrap' }}>
+            <div
+              style={{
+                display: "flex",
+                flexWrap: "wrap",
+                gap: "10px",
+                margin: "16px 0"
+              }}
+            >
               <button
+                className="admin-gray"
+                disabled={isImporting}
                 onClick={handleClearBulkText}
-                style={{
-                  backgroundColor: 'transparent',
-                  border: '1px solid #555',
-                  color: '#CCC',
-                  padding: '10px 16px',
-                  borderRadius: '6px',
-                  fontSize: '13px',
-                  fontWeight: '700',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px'
-                }}
               >
                 <FaBroom /> Clear
               </button>
 
               <button
+                disabled={isImporting}
                 onClick={handleValidateJsonInput}
-                style={{
-                  backgroundColor: '#FF6B00',
-                  border: 'none',
-                  color: '#FFF',
-                  padding: '10px 20px',
-                  borderRadius: '6px',
-                  fontSize: '13px',
-                  fontWeight: '700',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: '6px',
-                  boxShadow: '0 4px 12px rgba(255, 107, 0, 0.3)'
-                }}
+                className="admin-green"
               >
                 <FaCheckDouble /> Validate JSON
               </button>
 
               <button
-                onClick={handleExecuteImport}
                 disabled={isImporting || !jsonText.trim()}
-                className="btn-primary"
-                style={{
-                  flex: 1,
-                  padding: '10px 20px',
-                  fontSize: '13px',
-                  backgroundColor: isImporting || !jsonText.trim() ? '#444' : '#3B82F6',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: '8px'
-                }}
+                onClick={handleExecuteImport}
+                className="admin-blue"
               >
                 {isImporting ? (
-                  <><FaSpinner className="spin" /> Importing Products to Firestore...</>
+                  <>
+                    <FaSpinner className="spin" /> Importing...
+                  </>
                 ) : (
-                  <><FaCheck /> Import Products</>
+                  <>
+                    <FaCheck /> Import Products
+                  </>
                 )}
               </button>
             </div>
 
-            {/* Validation Results Display Box */}
             {validationResult && (
-              <div style={{ backgroundColor: '#141414', padding: '16px', borderRadius: '8px', border: '1px solid #333', marginBottom: '20px' }}>
-                <h4 style={{ fontSize: '13px', fontWeight: '800', color: '#FFF', marginBottom: '10px', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
-                  Validation Results Summary
-                </h4>
-                <div style={{ display: 'flex', gap: '20px', fontSize: '13px', fontWeight: '700', marginBottom: '12px' }}>
-                  <span style={{ color: '#03A685' }}>✓ Valid products: {validationResult.validCount}</span>
-                  <span style={{ color: validationResult.invalidCount > 0 ? '#FF3F6C' : '#888' }}>✗ Invalid products: {validationResult.invalidCount}</span>
-                  <span style={{ color: '#888' }}>Total Items: {validationResult.total}</span>
-                </div>
+              <div style={{ ...panelStyle, marginBottom: "14px" }}>
+                <h4>Validation Summary</h4>
 
-                {validationResult.invalidItems.length > 0 && (
-                  <div style={{ maxHeight: '140px', overflowY: 'auto', backgroundColor: '#1E1E1E', padding: '10px', borderRadius: '6px', fontSize: '11px', color: '#FF3F6C', display: 'flex', flexDirection: 'column', gap: '6px', border: '1px solid rgba(255,63,108,0.3)' }}>
-                    {validationResult.invalidItems.map((inv, idx) => (
-                      <div key={idx}>
-                        <strong>Item #{inv.index} ("{inv.name}"):</strong> {inv.errors.join('; ')}
-                      </div>
-                    ))}
-                  </div>
-                )}
+                <p style={{ color: "#03A685" }}>
+                  Valid: {validationResult.validCount}
+                </p>
+
+                <p style={{ color: "#FF3F6C" }}>
+                  Invalid: {validationResult.invalidCount}
+                </p>
+
+                <p>Total: {validationResult.total}</p>
+
+                {validationResult.invalidItems.map((item) => (
+                  <p
+                    key={item.index}
+                    style={{ color: "#FF6B85", fontSize: "12px" }}
+                  >
+                    #{item.index} {item.name}: {item.errors.join("; ")}
+                  </p>
+                ))}
               </div>
             )}
 
-            {/* Upload Progress Display Bar */}
             {importProgress && (
-              <div style={{ marginBottom: '20px', backgroundColor: '#141414', padding: '16px', borderRadius: '8px', border: '1px solid #333' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '12px', fontWeight: '700', marginBottom: '8px', color: '#FFF' }}>
-                  <span>Uploading {importProgress.current} / {importProgress.total}</span>
-                  <span style={{ color: '#FF6B00' }}>{importProgress.percentage}%</span>
-                </div>
-                <div style={{ width: '100%', height: '10px', backgroundColor: '#1E1E1E', borderRadius: '5px', overflow: 'hidden' }}>
-                  <div style={{ width: `${importProgress.percentage}%`, height: '100%', backgroundColor: '#FF6B00', transition: 'width 0.2s ease' }}></div>
+              <div style={{ marginBottom: "16px" }}>
+                <p>
+                  Uploading {importProgress.current} / {importProgress.total}
+                  {" "}({importProgress.percentage}%)
+                </p>
+
+                <div
+                  style={{
+                    height: "10px",
+                    backgroundColor: "#333",
+                    borderRadius: "8px",
+                    overflow: "hidden"
+                  }}
+                >
+                  <div
+                    style={{
+                      height: "100%",
+                      width: `${importProgress.percentage}%`,
+                      backgroundColor: "#FF6B00"
+                    }}
+                  />
                 </div>
               </div>
             )}
 
-            {/* Detailed Result Report Box */}
             {importResult && (
-              <div style={{ backgroundColor: '#141414', padding: '20px', borderRadius: '8px', border: '1px solid #03A685' }}>
-                <h4 style={{ fontSize: '14px', fontWeight: '800', color: '#03A685', marginBottom: '14px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                  <FaCheckCircle /> BATCH IMPORT COMPLETE REPORT
+              <div style={panelStyle}>
+                <h4 style={{ color: "#03A685" }}>
+                  <FaCheckCircle /> Import Report
                 </h4>
 
-                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '12px', marginBottom: '14px' }}>
-                  <div style={{ backgroundColor: '#1E1E1E', padding: '10px', borderRadius: '6px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '10px', color: '#888', fontWeight: '700' }}>TOTAL PRODUCTS</div>
-                    <div style={{ fontSize: '18px', fontWeight: '900', color: '#FFF' }}>{importResult.totalProducts}</div>
-                  </div>
-                  <div style={{ backgroundColor: '#1E1E1E', padding: '10px', borderRadius: '6px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '10px', color: '#888', fontWeight: '700' }}>UPLOADED</div>
-                    <div style={{ fontSize: '18px', fontWeight: '900', color: '#03A685' }}>{importResult.uploadedSuccessfully}</div>
-                  </div>
-                  <div style={{ backgroundColor: '#1E1E1E', padding: '10px', borderRadius: '6px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '10px', color: '#888', fontWeight: '700' }}>DUPLICATES SKIPPED</div>
-                    <div style={{ fontSize: '18px', fontWeight: '900', color: '#FF9800' }}>{importResult.duplicateCount}</div>
-                  </div>
-                  <div style={{ backgroundColor: '#1E1E1E', padding: '10px', borderRadius: '6px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '10px', color: '#888', fontWeight: '700' }}>FAILED</div>
-                    <div style={{ fontSize: '18px', fontWeight: '900', color: '#FF3F6C' }}>{importResult.failedCount}</div>
-                  </div>
-                  <div style={{ backgroundColor: '#1E1E1E', padding: '10px', borderRadius: '6px', textAlign: 'center' }}>
-                    <div style={{ fontSize: '10px', color: '#888', fontWeight: '700' }}>TIME TAKEN</div>
-                    <div style={{ fontSize: '18px', fontWeight: '900', color: '#3B82F6' }}>{importResult.timeTaken}s</div>
-                  </div>
+                <div style={gridStyle}>
+                  <div>Total: {importResult.totalProducts}</div>
+                  <div>Uploaded: {importResult.uploadedSuccessfully}</div>
+                  <div>Duplicates: {importResult.duplicateCount}</div>
+                  <div>Failed: {importResult.failedCount}</div>
+                  <div>Time: {importResult.timeTaken}s</div>
                 </div>
 
-                {importResult.errorDetails.length > 0 && (
-                  <div>
-                    <div style={{ fontSize: '11px', fontWeight: '700', color: '#888', marginBottom: '6px' }}>LOG DETAILS & SKIPPED ITEMS:</div>
-                    <div style={{ maxHeight: '120px', overflowY: 'auto', backgroundColor: '#1E1E1E', padding: '10px', borderRadius: '4px', fontSize: '11px', color: '#FF9800', lineHeight: 1.5 }}>
-                      {importResult.errorDetails.map((err, idx) => (
-                        <div key={idx}>• {err}</div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+                {importResult.errorDetails.map((error, index) => (
+                  <p
+                    key={index}
+                    style={{ color: "#FF9800", fontSize: "12px" }}
+                  >
+                    {error}
+                  </p>
+                ))}
               </div>
             )}
           </div>
         </div>
       )}
 
-      {/* Single Product Add/Edit Modal Form */}
+      {/* PRODUCT ADD / EDIT MODAL */}
+
       {showProductModal && (
-        <div className="modal-overlay" onClick={() => setShowProductModal(false)}>
-          <div className="modal-content" style={{ maxWidth: '650px', backgroundColor: '#1E1E1E', border: '1px solid #333', color: '#FFF', maxHeight: '90vh', overflowY: 'auto' }} onClick={e => e.stopPropagation()}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '16px' }}>
-              <h3 style={{ fontSize: '18px', fontWeight: '800' }}>
-                {editingProduct ? 'Edit Product Details' : 'Add New Product to Store'}
+        <div
+          className="modal-overlay"
+          onClick={() => {
+            if (!busy) setShowProductModal(false);
+          }}
+        >
+          <div
+            className="modal-content"
+            style={{
+              ...panelStyle,
+              maxWidth: "650px",
+              width: "95%",
+              maxHeight: "90vh",
+              overflowY: "auto"
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                marginBottom: "16px"
+              }}
+            >
+              <h3>
+                {editingProduct ? "Edit Product" : "Add New Product"}
               </h3>
-              <button onClick={() => setShowProductModal(false)} style={{ background: 'none', color: '#AAA' }}><FaTimes /></button>
+
+              <button
+                className="admin-modal-close admin-icon-button"
+                disabled={busy}
+                onClick={() => setShowProductModal(false)}
+              >
+                <FaTimes />
+              </button>
             </div>
 
-            <form onSubmit={handleProductSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '14px' }}>
-              {/* Product Name */}
+            <form
+              onSubmit={handleProductSubmit}
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: "14px"
+              }}
+            >
               <div>
-                <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px', color: '#CCC' }}>Product Name</label>
+                <label style={labelStyle}>Product Name</label>
+
                 <input
-                  type="text"
-                  placeholder="e.g. Slim Fit Cotton Casual Shirt"
                   value={productForm.name}
-                  onChange={e => setProductForm({ ...productForm, name: e.target.value })}
-                  className="form-input"
-                  style={{ backgroundColor: '#141414', color: '#FFF', borderColor: '#333' }}
+                  onChange={(e) => updateField("name", e.target.value)}
+                  style={inputStyle}
+                  placeholder="Enter product name"
                   required
                 />
               </div>
 
-              {/* Brand & Category */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div style={gridStyle}>
                 <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px', color: '#CCC' }}>Brand Name (Filter)</label>
+                  <label style={labelStyle}>Brand</label>
+
                   <select
                     value={productForm.brand}
-                    onChange={e => setProductForm({ ...productForm, brand: e.target.value })}
-                    className="form-input"
-                    style={{ backgroundColor: '#141414', color: '#FFF', borderColor: '#333' }}
+                    onChange={(e) => updateField("brand", e.target.value)}
+                    style={inputStyle}
                     required
                   >
-                    {brands.map(b => (
+                    {!brands.some(
+                      (b) =>
+                        (b.brandName || b.name) === productForm.brand
+                    ) && (
+                      <option value={productForm.brand}>
+                        {productForm.brand}
+                      </option>
+                    )}
+
+                    {brands.map((b) => (
                       <option key={b.id} value={b.brandName || b.name}>
                         {b.brandName || b.name}
                       </option>
@@ -990,214 +1715,277 @@ const AdminDashboard = () => {
                 </div>
 
                 <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px', color: '#CCC' }}>Category (Filter)</label>
+                  <label style={labelStyle}>Category</label>
+
                   <select
                     value={productForm.category}
-                    onChange={e => setProductForm({ ...productForm, category: e.target.value })}
-                    className="form-input"
-                    style={{ backgroundColor: '#141414', color: '#FFF', borderColor: '#333' }}
+                    onChange={(e) => updateField("category", e.target.value)}
+                    style={inputStyle}
                   >
-                    <option value="Men">Men</option>
-                    <option value="Women">Women</option>
-                    <option value="Kids">Kids</option>
-                    <option value="Footwear">Footwear</option>
-                    <option value="Beauty">Beauty</option>
-                    <option value="Accessories">Accessories</option>
-                    <option value="Electronics">Electronics</option>
-                    <option value="Home">Home</option>
-                    <option value="Sports">Sports</option>
+                    {CATEGORIES.map((category) => (
+                      <option key={category}>{category}</option>
+                    ))}
                   </select>
                 </div>
               </div>
 
-              {/* Subcategory & MRP Price */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div style={gridStyle}>
                 <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px', color: '#CCC' }}>Subcategory (Filter)</label>
+                  <label style={labelStyle}>Subcategory</label>
+
                   <input
-                    type="text"
-                    placeholder="e.g. Shirts, Shoes, Dresses"
                     value={productForm.subcategory}
-                    onChange={e => setProductForm({ ...productForm, subcategory: e.target.value })}
-                    className="form-input"
-                    style={{ backgroundColor: '#141414', color: '#FFF', borderColor: '#333' }}
+                    onChange={(e) =>
+                      updateField("subcategory", e.target.value)
+                    }
+                    style={inputStyle}
                     required
                   />
                 </div>
 
                 <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px', color: '#CCC' }}>MRP Price (₹)</label>
+                  <label style={labelStyle}>MRP Price (₹)</label>
+
                   <input
                     type="number"
+                    min="1"
+                    step="0.01"
                     value={productForm.price}
-                    onChange={e => setProductForm({ ...productForm, price: e.target.value })}
-                    className="form-input"
-                    style={{ backgroundColor: '#141414', color: '#FFF', borderColor: '#333' }}
+                    onChange={(e) => updateField("price", e.target.value)}
+                    style={inputStyle}
                     required
                   />
                 </div>
               </div>
 
-              {/* Discount % & Rating */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div style={gridStyle}>
                 <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px', color: '#CCC' }}>Discount % (Filter)</label>
+                  <label style={labelStyle}>Discount (%)</label>
+
                   <input
                     type="number"
                     min="0"
                     max="90"
-                    placeholder="e.g. 20"
                     value={productForm.discount}
-                    onChange={e => setProductForm({ ...productForm, discount: e.target.value })}
-                    className="form-input"
-                    style={{ backgroundColor: '#141414', color: '#FFF', borderColor: '#333' }}
+                    onChange={(e) =>
+                      updateField("discount", e.target.value)
+                    }
+                    style={inputStyle}
+                    required
                   />
                 </div>
 
                 <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px', color: '#CCC' }}>Rating (1 - 5 Filter)</label>
+                  <label style={labelStyle}>Rating</label>
+
                   <input
                     type="number"
-                    step="0.1"
                     min="1"
                     max="5"
+                    step="0.1"
                     value={productForm.rating}
-                    onChange={e => setProductForm({ ...productForm, rating: e.target.value })}
-                    className="form-input"
-                    style={{ backgroundColor: '#141414', color: '#FFF', borderColor: '#333' }}
+                    onChange={(e) => updateField("rating", e.target.value)}
+                    style={inputStyle}
                     required
                   />
                 </div>
               </div>
 
-              {/* Colors & Sizes Filters */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div
+                style={{
+                  color: "#03A685",
+                  fontWeight: 700,
+                  fontSize: "14px"
+                }}
+              >
+                Final Price:{" "}
+                {money(
+                  Math.round(
+                    Number(productForm.price) *
+                      (1 - Number(productForm.discount) / 100)
+                  )
+                )}
+              </div>
+
+              <div style={gridStyle}>
                 <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px', color: '#CCC' }}>Available Colors (Comma separated)</label>
+                  <label style={labelStyle}>Colors (comma separated)</label>
+
                   <input
-                    type="text"
-                    placeholder="e.g. Black, White, Navy Blue, Red"
                     value={productForm.colors}
-                    onChange={e => setProductForm({ ...productForm, colors: e.target.value })}
-                    className="form-input"
-                    style={{ backgroundColor: '#141414', color: '#FFF', borderColor: '#333' }}
+                    onChange={(e) => updateField("colors", e.target.value)}
+                    style={inputStyle}
                     required
                   />
                 </div>
 
                 <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px', color: '#CCC' }}>Available Sizes (Comma separated)</label>
+                  <label style={labelStyle}>Sizes (comma separated)</label>
+
                   <input
-                    type="text"
-                    placeholder="e.g. S, M, L, XL or 7, 8, 9, 10"
                     value={productForm.sizes}
-                    onChange={e => setProductForm({ ...productForm, sizes: e.target.value })}
-                    className="form-input"
-                    style={{ backgroundColor: '#141414', color: '#FFF', borderColor: '#333' }}
+                    onChange={(e) => updateField("sizes", e.target.value)}
+                    style={inputStyle}
                     required
                   />
                 </div>
               </div>
 
-              {/* 2 IMAGE URL LINKS FOR CARD CURSOR HOVER FLIP */}
-              <div style={{ backgroundColor: '#141414', padding: '14px', borderRadius: '8px', border: '1px solid #333', display: 'flex', flexDirection: 'column', gap: '12px' }}>
-                <span style={{ fontSize: '12px', fontWeight: '800', color: '#FF6B00', textTransform: 'uppercase' }}>
-                  🖼️ Product Images (Main View & Hover Flip)
-                </span>
+              <div
+                style={{
+                  backgroundColor: "#141414",
+                  padding: "14px",
+                  borderRadius: "8px",
+                  border: "1px solid #333"
+                }}
+              >
+                <strong style={{ color: "#FF6B00" }}>
+                  PRODUCT IMAGES
+                </strong>
 
-                <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px', color: '#CCC' }}>Image Link 1: Main Cover View</label>
+                <div style={{ marginTop: "12px" }}>
+                  <label style={labelStyle}>Main Image URL</label>
+
                   <input
-                    type="text"
-                    placeholder="https://images.unsplash.com/... (Main Image)"
+                    type="url"
                     value={productForm.image}
-                    onChange={e => setProductForm({ ...productForm, image: e.target.value })}
-                    className="form-input"
-                    style={{ backgroundColor: '#1E1E1E', color: '#FFF', borderColor: '#333' }}
+                    onChange={(e) => updateField("image", e.target.value)}
+                    style={inputStyle}
                     required
                   />
                 </div>
 
-                <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px', color: '#CCC' }}>Image Link 2: Hover Flip View (When Cursor Touches Card)</label>
+                <div style={{ marginTop: "12px" }}>
+                  <label style={labelStyle}>Hover Image URL</label>
+
                   <input
-                    type="text"
-                    placeholder="https://images.unsplash.com/... (Flip Image)"
+                    type="url"
                     value={productForm.hoverImage}
-                    onChange={e => setProductForm({ ...productForm, hoverImage: e.target.value })}
-                    className="form-input"
-                    style={{ backgroundColor: '#1E1E1E', color: '#FFF', borderColor: '#333' }}
-                    required
+                    onChange={(e) =>
+                      updateField("hoverImage", e.target.value)
+                    }
+                    style={inputStyle}
                   />
+                </div>
+
+                <div
+                  style={{
+                    display: "flex",
+                    gap: "10px",
+                    marginTop: "12px"
+                  }}
+                >
+                  {[productForm.image, productForm.hoverImage]
+                    .filter(Boolean)
+                    .map((src, index) => (
+                      <img
+                        key={index}
+                        src={src}
+                        alt={`Product preview ${index + 1}`}
+                        style={{
+                          width: "80px",
+                          height: "95px",
+                          objectFit: "cover",
+                          borderRadius: "6px"
+                        }}
+                      />
+                    ))}
                 </div>
               </div>
 
-              {/* Stock Count & Status */}
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '12px' }}>
+              <div style={gridStyle}>
                 <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px', color: '#CCC' }}>Stock Quantity</label>
+                  <label style={labelStyle}>Stock Quantity</label>
+
                   <input
                     type="number"
+                    min="0"
+                    step="1"
                     value={productForm.stock}
-                    onChange={e => setProductForm({ ...productForm, stock: e.target.value })}
-                    className="form-input"
-                    style={{ backgroundColor: '#141414', color: '#FFF', borderColor: '#333' }}
+                    onChange={(e) => updateField("stock", e.target.value)}
+                    style={inputStyle}
                     required
                   />
                 </div>
 
                 <div>
-                  <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px', color: '#CCC' }}>Visibility Status</label>
+                  <label style={labelStyle}>Visibility Status</label>
+
                   <select
                     value={productForm.status}
-                    onChange={e => setProductForm({ ...productForm, status: e.target.value })}
-                    className="form-input"
-                    style={{ backgroundColor: '#141414', color: '#FFF', borderColor: '#333' }}
+                    onChange={(e) => updateField("status", e.target.value)}
+                    style={inputStyle}
                   >
-                    <option value="Available">Available</option>
-                    <option value="Out of Stock">Out of Stock</option>
-                    <option value="Hidden">Hidden</option>
+                    <option>Available</option>
+                    <option>Out of Stock</option>
+                    <option>Hidden</option>
                   </select>
                 </div>
               </div>
 
-              {/* Feature Badges Checkboxes */}
-              <div style={{ display: 'flex', gap: '20px', backgroundColor: '#141414', padding: '12px', borderRadius: '6px', border: '1px solid #333' }}>
-                <label style={{ fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: '#FFF' }}>
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: "18px",
+                  backgroundColor: "#141414",
+                  padding: "12px",
+                  borderRadius: "8px"
+                }}
+              >
+                <label>
                   <input
                     type="checkbox"
                     checked={productForm.isTrending}
-                    onChange={e => setProductForm({ ...productForm, isTrending: e.target.checked })}
-                  />
-                  <span>Mark as Trending</span>
+                    onChange={(e) =>
+                      updateField("isTrending", e.target.checked)
+                    }
+                  />{" "}
+                  Trending
                 </label>
 
-                <label style={{ fontSize: '13px', display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer', color: '#FFF' }}>
+                <label>
                   <input
                     type="checkbox"
                     checked={productForm.isBestSeller}
-                    onChange={e => setProductForm({ ...productForm, isBestSeller: e.target.checked })}
-                  />
-                  <span>Mark as Best Seller</span>
+                    onChange={(e) =>
+                      updateField("isBestSeller", e.target.checked)
+                    }
+                  />{" "}
+                  Best Seller
                 </label>
               </div>
 
-              {/* Description */}
               <div>
-                <label style={{ fontSize: '12px', fontWeight: '700', display: 'block', marginBottom: '4px', color: '#CCC' }}>Product Description</label>
+                <label style={labelStyle}>Product Description</label>
+
                 <textarea
-                  rows={3}
-                  placeholder="Enter detailed product description..."
+                  rows={4}
                   value={productForm.description}
-                  onChange={e => setProductForm({ ...productForm, description: e.target.value })}
-                  className="form-input"
-                  style={{ backgroundColor: '#141414', color: '#FFF', borderColor: '#333' }}
+                  onChange={(e) =>
+                    updateField("description", e.target.value)
+                  }
+                  style={inputStyle}
+                  placeholder="Enter product description"
                   required
                 />
               </div>
 
-              <button type="submit" className="btn-primary" style={{ width: '100%', marginTop: '6px', padding: '14px' }}>
-                SAVE PRODUCT TO FIRESTORE
+              <button
+                type="submit"
+                disabled={busy}
+                className="btn-primary"
+                style={{ width: "100%", padding: "14px" }}
+              >
+                {busy ? (
+                  <>
+                    <FaSpinner className="spin" /> Saving...
+                  </>
+                ) : (
+                  <>
+                    <FaCheck /> SAVE PRODUCT
+                  </>
+                )}
               </button>
             </form>
           </div>
